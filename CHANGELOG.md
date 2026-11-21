@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Changed
+- **Unreleased code is installed from `main`, not `develop`.** Development is trunk-based now; `develop` is deprecated and no longer updated.
+
 ### Security
 - **filelock CVEs:** filelock is updated from 4.2.9 to 4.6.1, which fixes the 30 advisories pip-audit reports for 4.2.9.
 
