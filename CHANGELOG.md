@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Security
+- **filelock CVEs:** filelock is updated from 4.2.9 to 4.6.1, which fixes the 30 advisories pip-audit reports for 4.2.9.
 
 ## [0.3.5] - 19.11.2026
 ### Added
