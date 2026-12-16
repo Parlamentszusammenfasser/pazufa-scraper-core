@@ -125,14 +125,23 @@ If the tag pipeline fails after the push, `main` already carries the version and
 error, token setting): restart the tag pipeline in Woodpecker. Anything that needs a fix on `main`: merge the fix and
 run the release again; it picks the next version, and the unpublished tag can be deleted.
 
-One-time setup by a repo admin: a Woodpecker secret `release_token` (Codeberg token of an account that may push to the
-protected `main`), limited to the `manual` event; `pypi_token` and `testpypi_token` limited to the `tag` event. Protect
-`v*` tags in Codeberg so only the release account can push them.
+One-time setup by a repo admin:
+
+1. Create a key pair: `ssh-keygen -t ed25519 -N "" -C "pazufa-scraper-core release" -f release_key`.
+2. Codeberg → Settings → Deploy keys: add `release_key.pub` with write access.
+3. Codeberg → Settings → Branches → protection of `main`: allow deploy keys with write access to push.
+4. Woodpecker → Settings → Secrets: `release_ssh_key` = the content of `release_key`, limited to the `manual` event.
+   `pypi_token` and `testpypi_token` stay limited to the `tag` event.
+5. Delete both key files.
+
+Leave `v*` tags unprotected: Forgejo checks a deploy key's tag push against the org, which no tag allowlist can name,
+so the release push would be rejected.
 
 Known risk: Woodpecker reads the pipeline config from the commit it runs on and gives a manual run its secrets on any
-branch. Anyone with push access can therefore read `release_token` from a branch with an edited `.woodpecker.yml`, use
-it to push to `main` and tags without review, and through a tag reach `pypi_token`. The `main` check in the config does
-not prevent this. Give push access only to maintainers, and rotate the tokens when one leaves.
+branch. Anyone with push access can therefore read `release_ssh_key` from a branch with an edited `.woodpecker.yml`
+and push to `main` without review; the `main` check in the config does not prevent this. Without tag protection they
+can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token`. The deploy key only grants this repo. Give push
+access only to maintainers, and replace the key and the tokens when one leaves.
 
 
 ## Versioning

@@ -67,28 +67,31 @@ steps:
   # tools/release.py bumps pyproject.toml + CHANGELOG.md, commits and tags
   # vX.Y.Z; this step pushes both to main, and the tag push runs the publish
   # steps below. Optional pipeline variable RELEASE_VERSION, empty = semver
-  # from commits. release_token: Codeberg token allowed to push to main,
-  # limited to the "manual" event in the Woodpecker secret settings.
+  # from commits. release_ssh_key: private key of a deploy key with write
+  # access, limited to the "manual" event in the Woodpecker secret settings.
   - name: release
     image: python:3.12-slim
     depends_on: [check-lock, format-and-type-check, audit, test, licenses]
     when:
       - event: manual
     environment:
-      RELEASE_TOKEN:
-        from_secret: release_token
+      RELEASE_SSH_KEY:
+        from_secret: release_ssh_key
     commands:
       - |
         if [ "${CI_COMMIT_BRANCH}" != "main" ]; then
           echo "ERROR: releases are cut from main only, not '${CI_COMMIT_BRANCH}'" >&2
           exit 1
         fi
-      - apt-get update -qq && apt-get install -y -qq --no-install-recommends git > /dev/null
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends git openssh-client > /dev/null
       - git config --global --add safe.directory "${CI_WORKSPACE}"
       - git fetch --quiet --unshallow --tags "${CI_REPO_CLONE_URL}"
       - python tools/release.py
+      - mkdir -p ~/.ssh && printf '%s\n' "$${RELEASE_SSH_KEY}" > ~/.ssh/release_key && chmod 600 ~/.ssh/release_key
+      # Codeberg's published host key: docs.codeberg.org/security/ssh-fingerprint
+      - echo "codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB" > ~/.ssh/known_hosts
       # rejected without changes if main moved since this run started
-      - git push --atomic --follow-tags "https://release:$${RELEASE_TOKEN}@codeberg.org/${CI_REPO}.git" HEAD:refs/heads/main
+      - GIT_SSH_COMMAND="ssh -i ~/.ssh/release_key -o IdentitiesOnly=yes -o UserKnownHostsFile=~/.ssh/known_hosts" git push --atomic --follow-tags "git@codeberg.org:${CI_REPO}.git" HEAD:refs/heads/main
 
   # --- Publish steps — only run on tag push ---
 
