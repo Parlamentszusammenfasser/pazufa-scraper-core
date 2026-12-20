@@ -42,7 +42,8 @@ packages = [{ include = "pazufa_corelib" }]
 [tool.poetry.dependencies]
 python = ">=3.12,<3.15"
 litellm = "^1.96.2"
-instructor = { extras = ["litellm"], version = "^1.14.0" }
+# Without the "litellm" extra: it caps litellm at 1.106.6, which needs a vulnerable filelock.
+instructor = "^1.18.0"
 w3lib = "^2.4.1"
 rapidfuzz = "^3.14.5"
 pydantic = "^2.13"

@@ -9,7 +9,7 @@ import httpx
 import litellm
 import pytest
 from litellm.llms.openrouter.chat.transformation import OpenrouterConfig
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, model_validator
 
 if TYPE_CHECKING:
     from instructor.core import InstructorRetryException
@@ -285,6 +285,45 @@ def _connector_answering(*responses: litellm.ModelResponse) -> LLMConnector:
     """A connector whose real Instructor client gets *responses* from litellm."""
     with patch("litellm.acompletion", AsyncMock(side_effect=list(responses))):
         return _make_connector()
+
+
+class TestExtractThroughInstructor:
+    """What extract() promises, checked through the real Instructor client."""
+
+    @pytest.mark.asyncio
+    async def test_validators_get_the_validation_context(self) -> None:
+        contexts: list[object] = []
+
+        class CheckedKeywords(Keywords):
+            @model_validator(mode="after")
+            def remember_context(self, info: ValidationInfo) -> CheckedKeywords:
+                contexts.append(info.context)
+                return self
+
+        connector = _connector_answering(_response(_VALID, 1, 1))
+        await connector.extract(
+            prompt="a",
+            response_model=CheckedKeywords,
+            validation_context={"max_line": 3},
+        )
+
+        assert contexts == [{"max_line": 3}]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("retries", [0, 1, 2])
+    async def test_validation_retries_come_after_the_first_call(
+        self, retries: int
+    ) -> None:
+        connector = _connector_answering(
+            *[_response(_INVALID, 1, 1) for _ in range(retries + 2)]
+        )
+
+        with pytest.raises(LLMValidationError):
+            await connector.extract(
+                prompt="a", response_model=Keywords, validation_retries=retries
+            )
+
+        assert connector.prompt_tokens == retries + 1  # one token per call
 
 
 class TestExtractUsage:
