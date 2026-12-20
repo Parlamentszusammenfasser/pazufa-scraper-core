@@ -10,9 +10,10 @@ labels:
   pazufa_scope: generic
 
 # Pinned by digest: every step shares one workspace with the publish steps, which
-# hold the PyPI tokens. Bump tag and digest together, releases two weeks old or more.
+# hold the PyPI tokens. Bump tag and digest together: newest version, build at least
+# two weeks old. Tags are rebuilt in place; older digests: docker-library/repo-info.
 variables:
-  - &python_image python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
+  - &python_image python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
   - &git_image woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
 
 clone:
