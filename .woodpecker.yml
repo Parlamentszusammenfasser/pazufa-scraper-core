@@ -9,35 +9,40 @@ when:
 labels:
   pazufa_scope: generic
 
+# Pinned by digest: every step shares one workspace with the publish steps, which
+# hold the PyPI tokens. Bump tag and digest together, releases two weeks old or more.
+variables:
+  - &python_image python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
+  - &git_image woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+
 clone:
   git:
-    image: woodpeckerci/plugin-git
+    image: *git_image
     settings:
       depth: 1
 
 steps:
   - name: setup
-    image: python:3.12-slim
+    image: *python_image
     environment:
       POETRY_VIRTUALENVS_IN_PROJECT: "true"
       POETRY_INSTALLER_PARALLEL: "true"
       PIP_ONLY_BINARY: ":all:"
     commands:
-      - python -m pip install --upgrade pip
-      - python -m pip install poetry~=2.3.0
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - poetry install --with dev --no-interaction --sync
 
   - name: check-lock
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [setup]
     environment:
       PIP_ONLY_BINARY: ":all:"
     commands:
-      - python -m pip install --quiet poetry~=2.3.0
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - poetry check --lock
 
   - name: format-and-type-check
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [setup]
     commands:
       - .venv/bin/ruff format --check .
@@ -45,20 +50,20 @@ steps:
       - .venv/bin/mypy .
 
   - name: audit
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [setup]
     commands:
       # Ignored vulnerabilities are listed in pip-audit-ignore.yaml
       - .venv/bin/python -m tools.run_pip_audit
 
   - name: licenses
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [ setup , check-lock]
     commands:
       - .venv/bin/pylic check
 
   - name: test
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [setup]
     commands:
       - .venv/bin/pytest
@@ -70,7 +75,7 @@ steps:
   # from commits. release_ssh_key: private key of a deploy key with write
   # access, limited to the "manual" event in the Woodpecker secret settings.
   - name: release
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [check-lock, format-and-type-check, audit, test, licenses]
     when:
       - event: manual
@@ -96,7 +101,7 @@ steps:
   # --- Publish steps — only run on tag push ---
 
   - name: check-version
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [check-lock, format-and-type-check, audit, test, licenses]
     when:
       - event: tag
@@ -113,7 +118,7 @@ steps:
   # A final release must come from reviewed code on main; rc tags may come
   # from any branch.
   - name: check-on-main
-    image: woodpeckerci/plugin-git
+    image: *git_image
     depends_on: [check-version]
     when:
       - event: tag
@@ -132,7 +137,7 @@ steps:
         fi
 
   - name: check-not-published
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [check-on-main]
     when:
       - event: tag
@@ -168,29 +173,29 @@ steps:
         "
 
   - name: build
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [check-not-published]
     when:
       - event: tag
     environment:
       PIP_ONLY_BINARY: ":all:"
     commands:
-      - python -m pip install --quiet poetry~=2.3.0
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - poetry build
 
   - name: check-dist
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [build]
     when:
       - event: tag
     environment:
       PIP_ONLY_BINARY: ":all:"
     commands:
-      - pip install --quiet twine
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - twine check dist/* --strict
 
   - name: publish-testpypi
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [check-dist]
     when:
       - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+rc[0-9]+$"'
@@ -201,11 +206,11 @@ steps:
       TESTPYPI_TOKEN:
         from_secret: testpypi_token
     commands:
-      - pip install --quiet twine
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - TWINE_PASSWORD=$TESTPYPI_TOKEN twine upload dist/*
 
   - name: publish-pypi
-    image: python:3.12-slim
+    image: *python_image
     depends_on: [check-dist]
     when:
       - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+$"'
@@ -215,5 +220,5 @@ steps:
       PYPI_TOKEN:
         from_secret: pypi_token
     commands:
-      - pip install --quiet twine
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - TWINE_PASSWORD=$PYPI_TOKEN twine upload dist/*
