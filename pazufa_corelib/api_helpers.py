@@ -82,6 +82,7 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
     * **No-Past-Stations-Rule** — no Station may have a ``zp_start`` after
       now. A ``zp_start`` exactly equal to ``now`` is accepted, and a Station
       without ``zp_start`` (optional since spec 0.2.9) cannot violate it.
+    * **No deprecated Vorgangstyp** — backend 0.3.7 rejects ``bw-einsatz``.
 
     Args:
         vorgang: The Vorgang about to be uploaded.
@@ -90,6 +91,7 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
 
     Raises:
         ValueError: If ``now`` is naive (has no timezone information).
+        UploadValidationError: If ``vorgang.typ`` is ``bw-einsatz``.
         FutureStationError: If one or more Stationen start after ``now``. The
             exception carries the offending Stationen in ``stationen``.
     """
@@ -97,6 +99,11 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
         now = datetime.now(UTC)
     elif not _is_aware(now):
         raise ValueError("validate_for_upload requires a timezone-aware 'now'")
+
+    if vorgang.typ == "bw-einsatz":
+        raise UploadValidationError(
+            "Vorgangstyp bw-einsatz is deprecated, use bu-antrag-bweinsatz"
+        )
 
     future = [
         station

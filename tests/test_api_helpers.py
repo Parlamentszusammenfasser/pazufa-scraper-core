@@ -8,6 +8,7 @@ import pytest
 
 from pazufa_corelib.api_helpers import (
     FutureStationError,
+    UploadValidationError,
     format_if_modified_since,
     validate_for_upload,
 )
@@ -116,6 +117,15 @@ def test_upload_compares_across_timezones() -> None:
         validate_for_upload(
             _vorgang(datetime(2026, 11, 12, 14, 30, tzinfo=cest)), now=NOW
         )
+
+
+def test_upload_rejects_deprecated_vorgangstyp() -> None:
+    """Backend 0.3.7 refuses bw-einsatz on PUT; downloads must still parse."""
+    vorgang = _vorgang().model_copy(update={"typ": Vorgangstyp.bw_einsatz})
+    downloaded = Vorgang.model_validate_json(vorgang.model_dump_json())
+
+    with pytest.raises(UploadValidationError, match="bu-antrag-bweinsatz"):
+        validate_for_upload(downloaded, now=NOW)
 
 
 def test_upload_rejects_naive_now() -> None:

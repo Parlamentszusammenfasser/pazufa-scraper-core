@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Client updated to spec 0.2.10** (backend 0.3.7).
+- **`validate_for_upload` rejects `Vorgangstyp.bw_einsatz`** with `UploadValidationError`, because backend 0.3.7 does. Use `bu_antrag_bweinsatz`. Downloaded data with the old value still parses.
 - **Dependencies updated.**
 - **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
 - **`normalize_url` can return a different URL for hosts with `ß`:** w3lib 2.6 turns `faß.de` into `xn--fa-hia.de`, not `fass.de`. Only relevant if you compare such URLs with stored ones.
