@@ -78,7 +78,10 @@ install:
 	poetry install --with dev
 
 # Only releases at least a week old, so a compromised one has time to be pulled.
+# A fixed vulnerability beats that rule; exempt the package to get the fix:
+#   POETRY_SOLVER_MIN_RELEASE_AGE_EXCLUDE=filelock make update-deps
 update-deps:
+	@poetry config solver.min-release-age > /dev/null  # fails on Poetry < 2.4, which would ignore the rule
 	POETRY_SOLVER_MIN_RELEASE_AGE=7 poetry update --with dev
 
 # Only releases at least 7 days old, so a compromised one has time to be pulled.
