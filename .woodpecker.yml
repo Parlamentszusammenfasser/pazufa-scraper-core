@@ -56,6 +56,7 @@ steps:
     commands:
       # Ignored vulnerabilities are listed in pip-audit-ignore.yaml
       - .venv/bin/python -m tools.run_pip_audit
+      - .venv/bin/python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
 
   - name: licenses
     image: *python_image

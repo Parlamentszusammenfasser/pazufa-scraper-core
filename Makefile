@@ -39,6 +39,7 @@ typecheck:
 security:
 	# Ignored vulnerabilities are listed in pip-audit-ignore.yaml
 	$(POETRY) python -m tools.run_pip_audit
+	$(POETRY) python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
 
 licenses:
 	$(POETRY) pylic check
