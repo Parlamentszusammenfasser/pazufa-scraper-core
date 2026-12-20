@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.list_order import ListOrder
 from ...models.parlament import Parlament
 from ...models.ressort import Ressort
 from ...models.sachgebiet import Sachgebiet
@@ -28,6 +29,7 @@ def _get_kwargs(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -86,6 +88,12 @@ def _get_kwargs(
     params["page"] = page
 
     params["per_page"] = per_page
+
+    json_order: str | Unset = UNSET
+    if not isinstance(order, Unset):
+        json_order = order.value
+
+    params["order"] = json_order
 
     params["expand"] = expand
 
@@ -162,6 +170,7 @@ def sync_detailed(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -186,6 +195,7 @@ def sync_detailed(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -211,6 +221,7 @@ def sync_detailed(
         vgtyp=vgtyp,
         page=page,
         per_page=per_page,
+        order=order,
         expand=expand,
         if_modified_since=if_modified_since,
         if_none_match=if_none_match,
@@ -238,6 +249,7 @@ def sync(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -262,6 +274,7 @@ def sync(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -288,6 +301,7 @@ def sync(
         vgtyp=vgtyp,
         page=page,
         per_page=per_page,
+        order=order,
         expand=expand,
         if_modified_since=if_modified_since,
         if_none_match=if_none_match,
@@ -309,6 +323,7 @@ async def asyncio_detailed(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -333,6 +348,7 @@ async def asyncio_detailed(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -358,6 +374,7 @@ async def asyncio_detailed(
         vgtyp=vgtyp,
         page=page,
         per_page=per_page,
+        order=order,
         expand=expand,
         if_modified_since=if_modified_since,
         if_none_match=if_none_match,
@@ -383,6 +400,7 @@ async def asyncio(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -407,6 +425,7 @@ async def asyncio(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -434,6 +453,7 @@ async def asyncio(
             vgtyp=vgtyp,
             page=page,
             per_page=per_page,
+            order=order,
             expand=expand,
             if_modified_since=if_modified_since,
             if_none_match=if_none_match,

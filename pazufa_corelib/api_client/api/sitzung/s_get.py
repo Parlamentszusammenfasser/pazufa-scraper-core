@@ -7,6 +7,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.list_order import ListOrder
 from ...models.parlament import Parlament
 from ...models.s_get_response_200 import SGetResponse200
 from ...models.vorgangstyp import Vorgangstyp
@@ -24,6 +25,7 @@ def _get_kwargs(
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -71,6 +73,12 @@ def _get_kwargs(
         json_vgtyp = vgtyp.value
 
     params["vgtyp"] = json_vgtyp
+
+    json_order: str | Unset = UNSET
+    if not isinstance(order, Unset):
+        json_order = order.value
+
+    params["order"] = json_order
 
     params["expand"] = expand
 
@@ -143,6 +151,7 @@ def sync_detailed(
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -164,6 +173,7 @@ def sync_detailed(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -186,6 +196,7 @@ def sync_detailed(
         gr=gr,
         vgid=vgid,
         vgtyp=vgtyp,
+        order=order,
         expand=expand,
         if_modified_since=if_modified_since,
         if_none_match=if_none_match,
@@ -210,6 +221,7 @@ def sync(
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -231,6 +243,7 @@ def sync(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -254,6 +267,7 @@ def sync(
         gr=gr,
         vgid=vgid,
         vgtyp=vgtyp,
+        order=order,
         expand=expand,
         if_modified_since=if_modified_since,
         if_none_match=if_none_match,
@@ -272,6 +286,7 @@ async def asyncio_detailed(
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -293,6 +308,7 @@ async def asyncio_detailed(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -315,6 +331,7 @@ async def asyncio_detailed(
         gr=gr,
         vgid=vgid,
         vgtyp=vgtyp,
+        order=order,
         expand=expand,
         if_modified_since=if_modified_since,
         if_none_match=if_none_match,
@@ -337,6 +354,7 @@ async def asyncio(
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
@@ -358,6 +376,7 @@ async def asyncio(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
         if_none_match (str | Unset):
@@ -382,6 +401,7 @@ async def asyncio(
             gr=gr,
             vgid=vgid,
             vgtyp=vgtyp,
+            order=order,
             expand=expand,
             if_modified_since=if_modified_since,
             if_none_match=if_none_match,

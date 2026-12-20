@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.list_order import ListOrder
 from ...types import UNSET, Response, Unset
 
 
@@ -15,6 +16,7 @@ def _get_kwargs(
     until: datetime.datetime | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> dict[str, Any]:
     headers: dict[str, Any] = {}
@@ -36,6 +38,12 @@ def _get_kwargs(
     params["page"] = page
 
     params["per_page"] = per_page
+
+    json_order: str | Unset = UNSET
+    if not isinstance(order, Unset):
+        json_order = order.value
+
+    params["order"] = json_order
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -96,6 +104,7 @@ def sync_detailed(
     until: datetime.datetime | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Response[Any | str]:
     """Lists keytags that exist within the database. A keyadder-only feature.
@@ -105,6 +114,7 @@ def sync_detailed(
         until (datetime.datetime | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -120,6 +130,7 @@ def sync_detailed(
         until=until,
         page=page,
         per_page=per_page,
+        order=order,
         if_none_match=if_none_match,
     )
 
@@ -137,6 +148,7 @@ def sync(
     until: datetime.datetime | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Any | str | None:
     """Lists keytags that exist within the database. A keyadder-only feature.
@@ -146,6 +158,7 @@ def sync(
         until (datetime.datetime | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -162,6 +175,7 @@ def sync(
         until=until,
         page=page,
         per_page=per_page,
+        order=order,
         if_none_match=if_none_match,
     ).parsed
 
@@ -173,6 +187,7 @@ async def asyncio_detailed(
     until: datetime.datetime | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Response[Any | str]:
     """Lists keytags that exist within the database. A keyadder-only feature.
@@ -182,6 +197,7 @@ async def asyncio_detailed(
         until (datetime.datetime | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -197,6 +213,7 @@ async def asyncio_detailed(
         until=until,
         page=page,
         per_page=per_page,
+        order=order,
         if_none_match=if_none_match,
     )
 
@@ -212,6 +229,7 @@ async def asyncio(
     until: datetime.datetime | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Any | str | None:
     """Lists keytags that exist within the database. A keyadder-only feature.
@@ -221,6 +239,7 @@ async def asyncio(
         until (datetime.datetime | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -238,6 +257,7 @@ async def asyncio(
             until=until,
             page=page,
             per_page=per_page,
+            order=order,
             if_none_match=if_none_match,
         )
     ).parsed

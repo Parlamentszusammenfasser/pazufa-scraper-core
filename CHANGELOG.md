@@ -7,8 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 ### Added
 - **Python 3.15 is supported.** CI now runs the tests on Python 3.12 to 3.15.
+- **`order` parameter (`ListOrder.ASC` / `DESC`)** on `vorgang_get`, `s_get`, `auth_listing` and `vorgang_bulk_delete` (spec 0.2.10). Needs backend 0.3.7; without it the order stays as before.
 
 ### Changed
+- **Client updated to spec 0.2.10** (backend 0.3.7).
 - **Dependencies updated.**
 - **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
 - **`normalize_url` can return a different URL for hosts with `ß`:** w3lib 2.6 turns `faß.de` into `xn--fa-hia.de`, not `fass.de`. Only relevant if you compare such URLs with stored ones.

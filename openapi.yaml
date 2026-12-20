@@ -325,6 +325,11 @@ components:
             - array
             - 'null'
       type: object
+    ListOrder:
+      enum:
+        - asc
+        - desc
+      type: string
     Lobbyregistereintrag:
       description: Entry of the Bundestagslobbyregister for a specific Vorgang
       properties:
@@ -1229,16 +1234,14 @@ components:
     apiKey:
       description: "\n        API key of the Collector.\n        - Expires based on\
         \ 'expires_at' field when created (if not specified, defaults to 1 year)\n\
-        \        - Subject to rate limiting of 256 requests per second across all\
-        \ endpoints\n        - Subject to body size limit of 512 MB\n        - Tokens\
-        \ can be revoked at any time by administrators\n\n        API Key Rotation\
-        \ Policy:\n        - Keys should be rotated at least every 90 days (recommended)\n\
-        \        - A transition period of 1 hour is supported during rotation where\
-        \ both old and new keys are valid\n        - When rotating keys, use the /api/v2/auth/rotate\
-        \ endpoint rather than creating and deleting keys separately\n        - During\
-        \ rotation, both keys remain valid until the rotation_complete_date is reached\n\
-        \        - After the rotation_complete_date, the old key is automatically\
-        \ invalidated"
+        \        - Can be revoked at any time by Authentication Admins (=keyadder\
+        \ level)\n\n        API Key Rotation Policy:\n        - Keys should be rotated\
+        \ at least every 90 days (recommended)\n        - A transition period of 1\
+        \ hour is supported during rotation where both old and new keys are valid\n\
+        \        - When rotating keys, use the /api/v2/auth/rotate endpoint rather\
+        \ than creating and deleting keys separately\n        - During rotation, both\
+        \ keys remain valid until the rotation_complete_date is reached\n        -\
+        \ After the rotation_complete_date, the old key is automatically invalidated"
       in: header
       name: X-API-KEY
       type: apiKey
@@ -1255,7 +1258,7 @@ info:
     name: GPLv3
     url: https://www.gnu.org/licenses/gpl-3.0.en.html
   title: Pazufa API
-  version: 0.2.9
+  version: 0.2.10
 openapi: 3.1.0
 paths:
   /api/v2/auth:
@@ -1360,6 +1363,13 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: The order the returned list will appear in. Can be ascending
+            or descending
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - description: One or more entity tags from the `etag` header of earlier responses.
             If one of them matches the current representation, the server responds
             with `304 Not Modified` and an empty body.
@@ -2873,6 +2883,13 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/Vorgangstyp'
+        - description: The order the returned list will appear in. Can be ascending
+            or descending
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - in: header
           name: if-modified-since
           required: false
@@ -3214,6 +3231,13 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: The order the returned list will appear in. Can be ascending
+            or descending
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
       responses:
         '204':
           description: No Content
@@ -3331,6 +3355,13 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: The order the returned list will appear in. Can be ascending
+            or descending
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - in: header
           name: if-modified-since
           required: false
