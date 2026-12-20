@@ -1,7 +1,7 @@
 POETRY := poetry run
 
 .PHONY: help check lint typecheck security licenses test coverage format generate generate-models generate-client \
-        generate-working-models clean install \
+        generate-working-models clean install update-deps \
         secrets-scan secrets-update secrets-audit ci-requirements
 
 help:
@@ -20,6 +20,7 @@ help:
 	@echo "  generate-client Regenerate the OpenAPI client"
 	@echo "  clean          Remove build artifacts and caches"
 	@echo "  install        Install dev dependencies"
+	@echo "  update-deps    Update poetry.lock to releases at least 7 days old"
 	@echo "  ci-requirements Update the hash-pinned CI tools (needs uv)"
 	@echo "  secrets-scan   Scan for secrets using baseline (non-zero exit if new secrets found)"
 	@echo "  secrets-update Create or update the .secrets.baseline file"
@@ -75,6 +76,10 @@ clean:
 
 install:
 	poetry install --with dev
+
+# Only releases at least a week old, so a compromised one has time to be pulled.
+update-deps:
+	POETRY_SOLVER_MIN_RELEASE_AGE=7 poetry update --with dev
 
 # Only releases at least 7 days old, so a compromised one has time to be pulled.
 ci-requirements:

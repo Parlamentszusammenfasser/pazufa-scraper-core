@@ -23,6 +23,8 @@ def _source_models() -> list[type[BaseModel]]:
         and issubclass(obj, BaseModel)
         and obj.__module__ == api_model.__name__
         and not getattr(obj, "__pydantic_generic_metadata__", {}).get("parameters")
+        # `RootModel[...]` bases: since pydantic 2.14.4 they report this module
+        and not getattr(obj, "__pydantic_generic_metadata__", {}).get("origin")
     ]
 
 

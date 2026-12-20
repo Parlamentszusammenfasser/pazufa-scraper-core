@@ -9,5 +9,5 @@
 
 ignore:
   - cve: CVE-2025-69872
-    notes: diskcache — no upstream fix yet.
+    notes: diskcache — fixed in 5.6.4 (15.12.2026); remove once `make update-deps` picks it up.
     issue: https://codeberg.org/PaZuFa/pazufa-scraper-core/issues/97

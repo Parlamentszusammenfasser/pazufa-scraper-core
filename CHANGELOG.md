@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Changed
+- **Dependencies updated,** still for Python 3.12 to 3.14. `rapidfuzz` 4 is allowed next to 3.14, so scrapers don't have to upgrade.
+- **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
 
 ## [0.3.6] - 19.12.2026
 ### Changed

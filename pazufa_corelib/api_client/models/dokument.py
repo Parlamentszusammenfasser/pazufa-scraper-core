@@ -223,9 +223,7 @@ class Dokument:
         from ..models.autor import Autor  # noqa: PLC0415
         from ..models.dokument_hash import DokumentHash  # noqa: PLC0415
         from ..models.touched_by_inner import TouchedByInner  # noqa: PLC0415
-        from ..models.zusammenfassungstupel import (
-            Zusammenfassungstupel,  # noqa: PLC0415
-        )
+        from ..models.zusammenfassungstupel import Zusammenfassungstupel  # noqa: PLC0415
 
         d = dict(src_dict)
         autoren = []

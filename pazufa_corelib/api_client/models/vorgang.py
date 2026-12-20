@@ -205,9 +205,7 @@ class Vorgang:
         from ..models.station import Station  # noqa: PLC0415
         from ..models.touched_by_inner import TouchedByInner  # noqa: PLC0415
         from ..models.vg_ident import VgIdent  # noqa: PLC0415
-        from ..models.zusammenfassungstupel import (
-            Zusammenfassungstupel,  # noqa: PLC0415
-        )
+        from ..models.zusammenfassungstupel import Zusammenfassungstupel  # noqa: PLC0415
 
         d = dict(src_dict)
         api_id = UUID(d.pop("api_id"))
