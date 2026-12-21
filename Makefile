@@ -43,7 +43,8 @@ security:
 	$(POETRY) python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
 
 licenses:
-	$(POETRY) pylic check
+	# cffi pulls in MIT-0 on Linux only; macOS would fail on the unused safe license
+	$(POETRY) pylic check $(if $(filter Darwin,$(shell uname -s)),--allow-extra-safe-licenses)
 
 test:
 	$(POETRY) pytest -v
