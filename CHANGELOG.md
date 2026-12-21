@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Python 3.15 is supported.** CI now runs the tests on Python 3.12 to 3.15.
 - **`order` parameter (`ListOrder.ASC` / `DESC`)** on `vorgang_get`, `s_get` and `auth_listing` (spec 0.2.10). Needs backend 0.3.7. If you omit `order`, `vorgang_get` and `s_get` sort as before, but `auth_listing` on 0.3.7 starts with the key that expires first; pass `DESC` for the old order.
-- **Never pass `order` to `vorgang_bulk_delete`:** the client accepts it, but it does not affect the deletion. `order=ListOrder.DESC` without a filter bypasses the backend's protection against empty filters and deletes every Vorgang. `page` and `per_page` do the same, also before 0.3.7.
+- **Never pass `order` to `vorgang_bulk_delete`:** the client accepts it, but it does not affect the deletion. `order=ListOrder.DESC` without a filter bypasses the backend's protection against empty filters and deletes every Vorgang. `page`, `per_page` and empty values such as `org=""` do the same, also before 0.3.7 ([pazufa-backend#300](https://codeberg.org/PaZuFa/pazufa-backend/issues/300)).
 
 ### Changed
 - **Client updated to spec 0.2.10** (backend 0.3.7). Still broken since spec 0.2.5: `s_get`, `kal_get` and `kal_date_get` raise `ValueError` on every non-empty response, because the spec declares an object where the backend sends a list ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
