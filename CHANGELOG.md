@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`order` parameter (`ListOrder.ASC` / `DESC`)** on `vorgang_get`, `s_get`, `auth_listing` and `vorgang_bulk_delete` (spec 0.2.10). Needs backend 0.3.7; without it the order stays as before.
 
 ### Changed
-- **Client updated to spec 0.2.10** (backend 0.3.7).
+- **Client updated to spec 0.2.10** (backend 0.3.7). Still broken since spec 0.2.5: `s_get`, `kal_get` and `kal_date_get` raise `ValueError` on every non-empty response, because the spec declares an object where the backend sends a list ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
 - **`validate_for_upload` rejects `Vorgangstyp.bw_einsatz`** with `UploadValidationError`, because backend 0.3.7 does. Use `bu_antrag_bweinsatz`. Downloaded data with the old value still parses.
 - **Dependencies updated.**
 - **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
