@@ -1,7 +1,7 @@
 POETRY := poetry run
 RUN_CHECKS := $(POETRY) python -m tools.run_checks
 # Steps `make check` runs in parallel; the runner needs 1 for verbose output.
-J ?= 2
+J ?= 4
 
 .PHONY: help check lint typecheck security licenses test coverage format generate generate-models generate-client \
         generate-working-models clean install update-deps \
@@ -10,7 +10,7 @@ J ?= 2
 help:
 	@echo "Available targets:"
 	@echo "  check          Run all checks, keep going on failure, print a summary"
-	@echo "                 (runs J=2 steps in parallel; V=1 streams all output, one step at a time)"
+	@echo "                 (runs J=4 steps in parallel; V=1 streams all output, one step at a time)"
 	@echo "  lint           Run ruff linter and formatter check"
 	@echo "  typecheck      Run mypy"
 	@echo "  security       Run pip-audit"
