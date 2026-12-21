@@ -1,4 +1,7 @@
 POETRY := poetry run
+RUN_CHECKS := $(POETRY) python -m tools.run_checks
+# Steps `make check` runs in parallel; the runner needs 1 for verbose output.
+J ?= 2
 
 .PHONY: help check lint typecheck security licenses test coverage format generate generate-models generate-client \
         generate-working-models clean install update-deps \
@@ -6,7 +9,8 @@ POETRY := poetry run
 
 help:
 	@echo "Available targets:"
-	@echo "  check          Run all checks (lint, typecheck, poetry, tests)"
+	@echo "  check          Run all checks, keep going on failure, print a summary"
+	@echo "                 (runs J=2 steps in parallel; V=1 streams all output, one step at a time)"
 	@echo "  lint           Run ruff linter and formatter check"
 	@echo "  typecheck      Run mypy"
 	@echo "  security       Run pip-audit"
@@ -26,25 +30,25 @@ help:
 	@echo "  secrets-update Create or update the .secrets.baseline file"
 	@echo "  secrets-audit  Interactively audit the .secrets.baseline file"
 
-check: lint typecheck secrets-scan security licenses
-	poetry check
-	$(POETRY) pytest -v
+# The steps and their commands live in tools/run_checks.py (also usable without
+# make: poetry run python -m tools.run_checks). `make -v` is Make's own flag,
+# hence V=1 for verbose.
+check:
+	$(RUN_CHECKS) $(if $(V),-v,-j $(J))
 
+# Single steps stream their output live.
 lint:
-	$(POETRY) ruff check
-	$(POETRY) ruff format --check
+	$(RUN_CHECKS) -v lint
 
 typecheck:
-	$(POETRY) mypy pazufa_corelib
+	$(RUN_CHECKS) -v typecheck
 
 security:
 	# Ignored vulnerabilities are listed in pip-audit-ignore.yaml
-	$(POETRY) python -m tools.run_pip_audit
-	$(POETRY) python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
+	$(RUN_CHECKS) -v security
 
 licenses:
-	# cffi pulls in MIT-0 on Linux only; macOS would fail on the unused safe license
-	$(POETRY) pylic check $(if $(filter Darwin,$(shell uname -s)),--allow-extra-safe-licenses)
+	$(RUN_CHECKS) -v licenses
 
 test:
 	$(POETRY) pytest -v
@@ -91,7 +95,7 @@ ci-requirements:
 	  --generate-hashes --universal --python-version 3.12 --only-binary :all: --exclude-newer "7 days"
 
 secrets-scan:
-	$(POETRY) detect-secrets scan --baseline .secrets.baseline
+	$(RUN_CHECKS) -v secrets-scan
 
 secrets-update:
 	$(POETRY) detect-secrets scan --update .secrets.baseline || \
