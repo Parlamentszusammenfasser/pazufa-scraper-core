@@ -139,7 +139,7 @@ Leave `v*` tags unprotected: Forgejo checks a deploy key's tag push against the 
 so the release push would be rejected.
 
 Known risk: Woodpecker reads the pipeline config from the commit it runs on and gives a manual run its secrets on any
-branch. Anyone with push access can therefore read `release_ssh_key` from a branch with an edited `.woodpecker.yml`
+branch. Anyone with push access can therefore read `release_ssh_key` from a branch with an edited pipeline config
 and push to `main` without review; the `main` check in the config does not prevent this. Without tag protection they
 can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token`. The deploy key only grants this repo. Give push
 access only to maintainers, and replace the key and the tokens when one leaves.

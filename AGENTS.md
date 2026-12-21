@@ -67,9 +67,10 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 | `setup` | Installs Poetry and all dependencies (including dev) into `.venv` |
 | `check-lock` | Verifies `poetry.lock` is consistent with `pyproject.toml` |
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy` |
+| `package` | Builds the wheel, installs it without dev dependencies and imports every module |
 | `test` | Runs the test suite via `pytest` |
 
-The last three steps run in parallel after `setup`. These steps use a digest-pinned Python 3.12 image; the release and publish steps are listed under CI Workflow in [SETUP.md](SETUP.md).
+`package` and `test` are their own workflow (`.woodpecker/test.yml`), which runs on Python 3.12 to 3.15 in parallel to the others. All images are pinned by digest; the release and publish steps are listed under CI Workflow in [SETUP.md](SETUP.md).
 
 ## Tech Stack
 

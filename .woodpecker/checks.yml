@@ -1,0 +1,64 @@
+# Trunk-based: branches get CI through their pull request, main on every
+# push. `manual` is the release run (see release.yml).
+when:
+  - event: push
+    branch: main
+  - event: [pull_request, tag, manual]
+
+# Route this workflow to the generic PaZuFa agents.
+labels:
+  pazufa_scope: generic
+
+# Pinned by digest. Bump tag and digest together: newest version, build at least
+# 7 days old. Tags are rebuilt in place; older digests: docker-library/repo-info.
+variables:
+  - &python_image python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+  - &git_image woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+
+clone:
+  git:
+    image: *git_image
+    settings:
+      depth: 1
+
+steps:
+  - name: setup
+    image: *python_image
+    environment:
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+      POETRY_INSTALLER_PARALLEL: "true"
+      PIP_ONLY_BINARY: ":all:"
+    commands:
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
+      - poetry install --with dev --no-interaction --sync
+
+  - name: check-lock
+    image: *python_image
+    depends_on: [setup]
+    environment:
+      PIP_ONLY_BINARY: ":all:"
+    commands:
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
+      - poetry check --lock
+
+  - name: format-and-type-check
+    image: *python_image
+    depends_on: [setup]
+    commands:
+      - .venv/bin/ruff format --check .
+      - .venv/bin/ruff check .
+      - .venv/bin/mypy .
+
+  - name: audit
+    image: *python_image
+    depends_on: [setup]
+    commands:
+      # Ignored vulnerabilities are listed in pip-audit-ignore.yaml
+      - .venv/bin/python -m tools.run_pip_audit
+      - .venv/bin/python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
+
+  - name: licenses
+    image: *python_image
+    depends_on: [ setup , check-lock]
+    commands:
+      - .venv/bin/pylic check

@@ -1,0 +1,62 @@
+# Tests and wheel check on every supported Python version (requires-python in
+# pyproject.toml). Same triggers as checks.yml, and runs in parallel to it.
+when:
+  - event: push
+    branch: main
+  - event: [pull_request, tag, manual]
+
+# Route this workflow to the generic PaZuFa agents.
+labels:
+  pazufa_scope: generic
+
+# Pinned by digest. Bump tag and digest together: newest version, build at least
+# 7 days old. Tags are rebuilt in place; older digests: docker-library/repo-info.
+matrix:
+  PYTHON_IMAGE:
+    - python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    - python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    - python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+    - python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+
+clone:
+  git:
+    image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+    settings:
+      depth: 1
+
+steps:
+  - name: test
+    image: ${PYTHON_IMAGE}
+    environment:
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+      PIP_ONLY_BINARY: ":all:"
+    commands:
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
+      - poetry install --with dev --no-interaction --sync
+      - .venv/bin/pytest
+
+  # What users get: the wheel with its runtime dependencies only. Fails if a module
+  # needs a dev dependency or a mapping file is missing from the wheel. The venv is
+  # activated first, so Poetry never touches the .venv the test step is creating.
+  - name: package
+    image: ${PYTHON_IMAGE}
+    depends_on: [] # start with the tests, not after them
+    environment:
+      PIP_ONLY_BINARY: ":all:"
+    commands:
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
+      - python -m venv /tmp/wheel && . /tmp/wheel/bin/activate
+      - poetry build
+      - twine check dist/* --strict
+      - poetry install --only main --no-root --no-interaction
+      - pip install --quiet --no-deps dist/*.whl
+      - cd /tmp
+      - |
+        python -c "
+        import importlib, pkgutil
+        import pazufa_corelib, pazufa_corelib.normalization as n
+        for module in pkgutil.walk_packages(pazufa_corelib.__path__, 'pazufa_corelib.'):
+            importlib.import_module(module.name)
+        n.AuthorResolver(), n.OrganizationResolver(), n.SchlagwortResolver()
+        print('OK:', pazufa_corelib.__file__)
+        "

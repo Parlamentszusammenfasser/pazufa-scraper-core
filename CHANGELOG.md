@@ -5,13 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added
+- **Python 3.15 is supported.** CI now runs the tests on Python 3.12 to 3.15.
+
 ### Changed
-- **Dependencies updated,** still for Python 3.12 to 3.14.
+- **Dependencies updated.**
 - **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
 - **`normalize_url` can return a different URL for hosts with `ß`:** w3lib 2.6 turns `faß.de` into `xn--fa-hia.de`, not `fass.de`. Only relevant if you compare such URLs with stored ones.
 - **`validation_retries` counts retries after the first call,** as documented. With Instructor 1.14 there was one call fewer, so a failing extraction now costs one more call by default.
 
 ### Fixed
+- **`httpx` and `attrs` are declared as dependencies.** The API client imports both, but they were only installed because other packages need them.
 - **`validation_context` reaches the validators with Instructor 1.18 too.** pip and uv already installed 1.18, which ignored it without an error, so e.g. `extract_relevant_section` did not reject lines outside the chunk.
 
 ### Security
