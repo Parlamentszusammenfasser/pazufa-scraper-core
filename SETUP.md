@@ -174,7 +174,9 @@ the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/pag
 | `publish-testpypi` | Uploads to TestPyPI (tags matching `vX.Y.ZrcN`)         |
 | `publish-pypi`     | Uploads to PyPI (clean `vX.Y.Z` tags, maintainers only) |
 
-All steps use `python:3.12-slim`. The virtualenv is created inside the project (`.venv/`) so later steps can use it
+All steps except `check-on-main` (git image) use the Python 3.12 image; both are pinned by digest at the top of
+`.woodpecker.yml`. Poetry and twine are installed from `tools/ci-requirements.txt` with enforced hashes;
+`make ci-requirements` updates them. The virtualenv is created inside the project (`.venv/`) so later steps can use it
 directly without reinstalling.
 
 ## Usage

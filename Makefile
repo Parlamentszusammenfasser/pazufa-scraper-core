@@ -2,7 +2,7 @@ POETRY := poetry run
 
 .PHONY: help check lint typecheck security licenses test coverage format generate generate-models generate-client \
         generate-working-models clean install \
-        secrets-scan secrets-update secrets-audit
+        secrets-scan secrets-update secrets-audit ci-requirements
 
 help:
 	@echo "Available targets:"
@@ -20,6 +20,7 @@ help:
 	@echo "  generate-client Regenerate the OpenAPI client"
 	@echo "  clean          Remove build artifacts and caches"
 	@echo "  install        Install dev dependencies"
+	@echo "  ci-requirements Update the hash-pinned CI tools (needs uv)"
 	@echo "  secrets-scan   Scan for secrets using baseline (non-zero exit if new secrets found)"
 	@echo "  secrets-update Create or update the .secrets.baseline file"
 	@echo "  secrets-audit  Interactively audit the .secrets.baseline file"
@@ -38,6 +39,7 @@ typecheck:
 security:
 	# Ignored vulnerabilities are listed in pip-audit-ignore.yaml
 	$(POETRY) python -m tools.run_pip_audit
+	$(POETRY) python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
 
 licenses:
 	$(POETRY) pylic check
@@ -73,6 +75,11 @@ clean:
 
 install:
 	poetry install --with dev
+
+# Only releases at least 7 days old, so a compromised one has time to be pulled.
+ci-requirements:
+	uv pip compile tools/ci-requirements.in -o tools/ci-requirements.txt --upgrade --quiet \
+	  --generate-hashes --universal --python-version 3.12 --only-binary :all: --exclude-newer "7 days"
 
 secrets-scan:
 	$(POETRY) detect-secrets scan --baseline .secrets.baseline

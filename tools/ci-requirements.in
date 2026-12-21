@@ -1,0 +1,4 @@
+# Tools CI installs with pip: hash-pinned in ci-requirements.txt, since they run
+# in the release path. Refresh with `make ci-requirements`.
+poetry>=2.5,<3
+twine>=7,<8
