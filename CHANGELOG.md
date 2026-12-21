@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`validation_retries` counts retries after the first call,** as documented. With Instructor 1.14 there was one call fewer, so a failing extraction now costs one more call by default.
 
 ### Fixed
+- **`httpx` and `attrs` are declared as dependencies.** The API client imports both, but they were only installed because other packages need them.
 - **`validation_context` reaches the validators with Instructor 1.18 too.** pip and uv already installed 1.18, which ignored it without an error, so e.g. `extract_relevant_section` did not reject lines outside the chunk.
 
 ### Security
