@@ -34,6 +34,7 @@ make check
 | `pytest --cov`      | Tests with coverage report            | `make coverage`         |
 | `pip-audit`         | Dependency vulnerability scan         | `make security`         |
 | `pylic`             | Dependency license compliance check   | `make licenses`         |
+| `poetry` (>= 2.4)   | Update `poetry.lock`, min. 7 days old | `make update-deps`      |
 | `datamodel-codegen` | Regenerate API models/client          | `make generate`         |
 | `datamodel-codegen` | Regenerate the all-optional mirror    | `make generate-working-models` |
 | `detect-secrets`    | Scan for secrets against baseline     | `make secrets-scan`     |

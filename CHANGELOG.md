@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Changed
+- **Dependencies updated,** still for Python 3.12 to 3.14.
+- **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
+- **`normalize_url` can return a different URL for hosts with `ß`:** w3lib 2.6 turns `faß.de` into `xn--fa-hia.de`, not `fass.de`. Only relevant if you compare such URLs with stored ones.
+- **`validation_retries` counts retries after the first call,** as documented. With Instructor 1.14 there was one call fewer, so a failing extraction now costs one more call by default.
+
+### Fixed
+- **`validation_context` reaches the validators with Instructor 1.18 too.** pip and uv already installed 1.18, which ignored it without an error, so e.g. `extract_relevant_section` did not reject lines outside the chunk.
+
+### Security
+- **pip and uv no longer install a vulnerable filelock** (40 advisories). Instructor's `litellm` extra caps litellm at 1.106.6, which needs filelock 3, so the corelib now requires Instructor 1.18 without it.
+- **diskcache is gone** (CVE-2025-69872): Instructor 1.18 no longer needs it, so `pip-audit` ignores nothing anymore (#97).
 
 ## [0.3.6] - 19.12.2026
 ### Changed

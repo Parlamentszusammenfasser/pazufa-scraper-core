@@ -7,7 +7,4 @@
 #   notes: why the vulnerability is ignored and when it can be removed (optional)
 #   issue: URL of the tracking issue (optional)
 
-ignore:
-  - cve: CVE-2025-69872
-    notes: diskcache — no upstream fix yet.
-    issue: https://codeberg.org/PaZuFa/pazufa-scraper-core/issues/97
+ignore: []

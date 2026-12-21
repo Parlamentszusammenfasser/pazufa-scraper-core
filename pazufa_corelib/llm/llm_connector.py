@@ -335,7 +335,7 @@ class LLMConnector:
             rate_limit_max_tokens=rate_limit_max_tokens,
         )
         self._instructor_client = instructor.from_litellm(
-            litellm.acompletion, mode=instructor.Mode.TOOLS
+            litellm.acompletion, mode=instructor.Mode.TOOLS, async_client=True
         )
         # Billed usage summed over every provider response, for run metrics:
         # validation retries and failed extractions included.
@@ -663,12 +663,12 @@ class LLMConnector:
                     client.chat.completions.create(
                         model=self.model,
                         api_key=self.api_key,
-                        messages=messages,
+                        messages=messages,  # type: ignore[arg-type]
                         response_model=response_model,
                         temperature=self.temperature,
                         timeout=self.timeout_seconds,
                         max_retries=validation_retries,
-                        validation_context=validation_context,
+                        context=validation_context,
                     ),
                     self.timeout_seconds + 0.5,
                 )
@@ -677,7 +677,7 @@ class LLMConnector:
                     attempt + 1,
                     self.max_retries + 1,
                 )
-                return result  # type: ignore[no-any-return]
+                return result
             except InstructorRetryException as exc:
                 classified = self._classify_instructor_retry(
                     exc, response_model.__name__, validation_retries

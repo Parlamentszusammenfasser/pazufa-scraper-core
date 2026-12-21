@@ -27,7 +27,7 @@ def _write(tmp_path: Path, content: str) -> Path:
 
 
 def test_repo_ignore_file_is_valid() -> None:
-    assert load_ignored_cves()
+    load_ignored_cves()  # raises on an invalid entry; an empty list is fine
 
 
 def test_optional_fields_may_be_omitted(tmp_path: Path) -> None:
