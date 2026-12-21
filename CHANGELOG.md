@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+## [0.3.7] - 21.12.2026
 ### Added
 - **Python 3.15 is supported.** CI now runs the tests on Python 3.12 to 3.15.
 - **`order` parameter (`ListOrder.ASC` / `DESC`)** on `vorgang_get`, `s_get` and `auth_listing` (spec 0.2.10). Needs backend 0.3.7. If you omit `order`, `vorgang_get` and `s_get` sort as before, but `auth_listing` on 0.3.7 starts with the key that expires first; pass `DESC` for the old order.
