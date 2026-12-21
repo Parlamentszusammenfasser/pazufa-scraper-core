@@ -177,6 +177,16 @@ class KeytagListing(PaZuFaBaseModel):
     vorgaenge: list[str] | None = None
 
 
+class ListOrder(StrEnum):
+    """Sort direction of a returned list (`order` query parameter).
+
+    Accepted by the listing endpoints since spec 0.2.10 (backend 0.3.7).
+    """
+
+    asc = "asc"
+    desc = "desc"
+
+
 class Lobbyregistereintrag(PaZuFaBaseModel):
     """An entry from the Lobbyregister linked to a `Vorgang`.
 
