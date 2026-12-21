@@ -76,10 +76,10 @@ clean:
 install:
 	poetry install --with dev
 
-# Only releases at least two weeks old, so a compromised one has time to be pulled.
+# Only releases at least 7 days old, so a compromised one has time to be pulled.
 ci-requirements:
 	uv pip compile tools/ci-requirements.in -o tools/ci-requirements.txt --upgrade --quiet \
-	  --generate-hashes --universal --python-version 3.12 --only-binary :all: --exclude-newer "14 days"
+	  --generate-hashes --universal --python-version 3.12 --only-binary :all: --exclude-newer "7 days"
 
 secrets-scan:
 	$(POETRY) detect-secrets scan --baseline .secrets.baseline
