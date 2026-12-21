@@ -154,6 +154,7 @@ pull requests, pushes to `main`, tags, and manual runs.
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy`                |
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
 | `licenses`              | Checks dependency license compliance via `pylic`                    |
+| `package`               | Builds the wheel, installs it without dev dependencies, imports it  |
 | `test`                  | Runs `pytest` on Python 3.12, 3.13 and 3.14 (`test.yml`)            |
 
 If `audit` fails, follow
