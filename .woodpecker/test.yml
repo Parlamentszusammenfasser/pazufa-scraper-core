@@ -40,6 +40,7 @@ steps:
   # activated first, so Poetry never touches the .venv the test step is creating.
   - name: package
     image: ${PYTHON_IMAGE}
+    depends_on: [] # start with the tests, not after them
     environment:
       PIP_ONLY_BINARY: ":all:"
     commands:
