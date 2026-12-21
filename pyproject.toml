@@ -12,7 +12,7 @@ keywords = [
     "scraper",
     "germany",
 ]
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.12,<3.16"
 dynamic = ["dependencies"]
 classifiers = [
     "Development Status :: 3 - Alpha", # based on pazufa-API instability
@@ -25,6 +25,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Text Processing"
 ]
@@ -40,7 +41,7 @@ Changelog = "https://codeberg.org/PaZuFa/pazufa-scraper-core/src/branch/main/CHA
 packages = [{ include = "pazufa_corelib" }]
 
 [tool.poetry.dependencies]
-python = ">=3.12,<3.15"
+python = ">=3.12,<3.16"
 litellm = "^1.96.2"
 # Without the "litellm" extra: it caps litellm at 1.106.6, which needs a vulnerable filelock.
 instructor = "^1.18.0"

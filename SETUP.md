@@ -155,7 +155,7 @@ pull requests, pushes to `main`, tags, and manual runs.
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
 | `licenses`              | Checks dependency license compliance via `pylic`                    |
 | `package`               | Builds the wheel, installs it without dev dependencies, imports it  |
-| `test`                  | Runs `pytest` on Python 3.12, 3.13 and 3.14 (`test.yml`)            |
+| `test`                  | Runs `pytest` on Python 3.12 to 3.15 (`test.yml`)                   |
 
 If `audit` fails, follow
 the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).
