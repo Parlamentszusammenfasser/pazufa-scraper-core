@@ -160,7 +160,7 @@ The OpenAPI spec is maintained in the main project at
 and released under tags of the form `v<spec>+v<tracks>` (e.g. `v0.2.5+v0.0.7`).
 
 A copy is vendored into this repo as [openapi.yaml](openapi.yaml) — currently
-**spec 0.2.8** (taken from the staging `/openapi.json` as no tag exists yet). Keep it byte-identical to the tag it came from so that
+**spec 0.2.10** (tag `v0.2.10+v0.1.4`). Keep it byte-identical to the tag it came from so that
 regeneration is reproducible and the diff of a spec bump is readable:
 
 ```bash

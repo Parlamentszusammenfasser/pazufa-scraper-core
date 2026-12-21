@@ -72,6 +72,11 @@ class KeytagListing(BaseModel):
     vorgaenge: list[str] | None = None
 
 
+class ListOrder(StrEnum):
+    asc = "asc"
+    desc = "desc"
+
+
 class Lobbyregistereintrag(BaseModel):
     betroffene_drucksachen: Annotated[
         list[str],

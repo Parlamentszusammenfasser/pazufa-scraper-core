@@ -754,3 +754,18 @@ def test_spec_0_2_9_optional_put_fields() -> None:
     assert Doktyp("berichtigung")
     assert Vorgangstyp("gg-land-parl-staatsvertrag")
     assert Vorgangstyp("gg-land-parl-nachtragshaushalt")
+
+
+def test_spec_0_2_10_list_order() -> None:
+    """0.2.10 adds ``ListOrder`` for the ``order`` query parameter.
+
+    Its values must stay in step with the generated client's enum, since
+    callers may pass ``ListOrder.desc.value`` straight to the client.
+    """
+    from pazufa_corelib.api_client.models.list_order import (
+        ListOrder as ClientListOrder,
+    )
+    from pazufa_corelib.api_model import ListOrder
+
+    assert {m.value for m in ListOrder} == {"asc", "desc"}
+    assert {m.value for m in ListOrder} == {m.value for m in ClientListOrder}

@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.list_order import ListOrder
 from ...models.parlament import Parlament
 from ...models.ressort import Ressort
 from ...models.sachgebiet import Sachgebiet
@@ -27,6 +28,7 @@ def _get_kwargs(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -76,6 +78,12 @@ def _get_kwargs(
     params["page"] = page
 
     params["per_page"] = per_page
+
+    json_order: str | Unset = UNSET
+    if not isinstance(order, Unset):
+        json_order = order.value
+
+    params["order"] = json_order
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -139,6 +147,7 @@ def sync_detailed(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
 ) -> Response[Any | str]:
     """Administrative endpoint to delete Vorgang objects from the system by filter parmeters. This
     operation cannot be undone. With Empty Filters, this is a NOOP
@@ -160,6 +169,7 @@ def sync_detailed(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -182,6 +192,7 @@ def sync_detailed(
         vgtyp=vgtyp,
         page=page,
         per_page=per_page,
+        order=order,
     )
 
     response = client.get_httpx_client().request(
@@ -206,6 +217,7 @@ def sync(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
 ) -> Any | str | None:
     """Administrative endpoint to delete Vorgang objects from the system by filter parmeters. This
     operation cannot be undone. With Empty Filters, this is a NOOP
@@ -227,6 +239,7 @@ def sync(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -250,6 +263,7 @@ def sync(
         vgtyp=vgtyp,
         page=page,
         per_page=per_page,
+        order=order,
     ).parsed
 
 
@@ -268,6 +282,7 @@ async def asyncio_detailed(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
 ) -> Response[Any | str]:
     """Administrative endpoint to delete Vorgang objects from the system by filter parmeters. This
     operation cannot be undone. With Empty Filters, this is a NOOP
@@ -289,6 +304,7 @@ async def asyncio_detailed(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -311,6 +327,7 @@ async def asyncio_detailed(
         vgtyp=vgtyp,
         page=page,
         per_page=per_page,
+        order=order,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -333,6 +350,7 @@ async def asyncio(
     vgtyp: Vorgangstyp | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
 ) -> Any | str | None:
     """Administrative endpoint to delete Vorgang objects from the system by filter parmeters. This
     operation cannot be undone. With Empty Filters, this is a NOOP
@@ -354,6 +372,7 @@ async def asyncio(
             this tells us about the possible stations that can occurr within
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -378,5 +397,6 @@ async def asyncio(
             vgtyp=vgtyp,
             page=page,
             per_page=per_page,
+            order=order,
         )
     ).parsed

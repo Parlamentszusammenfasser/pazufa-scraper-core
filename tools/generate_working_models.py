@@ -87,17 +87,24 @@ def _source_models() -> list[type[BaseModel]]:
             continue
         if obj.__module__ != api_model.__name__:
             continue
-        if getattr(obj, "__pydantic_generic_metadata__", {}).get("parameters"):
+        generic_metadata = getattr(obj, "__pydantic_generic_metadata__", {})
+        if generic_metadata.get("parameters"):
+            continue
+        # `RootModel[...]` bases of the wrappers: since pydantic 2.14.4 they
+        # report this module, and would come out as duplicate root models.
+        if generic_metadata.get("origin"):
             continue
         models.append(obj)
     return models
 
 
-def _enum_overrides() -> dict[str, str]:
-    """Map every enum in `api_model` onto its import path.
+def _enum_overrides(schema: dict[str, Any]) -> dict[str, str]:
+    """Map every enum a model refers to onto its import path in `api_model`.
 
     Passed to datamodel-codegen as `--type-overrides`, which makes it import the
-    handcrafted enum instead of emitting a copy.
+    handcrafted enum instead of emitting a copy. Enums no model field uses
+    (`ListOrder`, a query parameter) are not in the schema's `$defs`; passing
+    them would only make datamodel-codegen warn about unmatched keys.
     """
     return {
         name: f"{api_model.__name__}.{name}"
@@ -105,6 +112,7 @@ def _enum_overrides() -> dict[str, str]:
         if inspect.isclass(obj)
         and issubclass(obj, Enum)
         and obj.__module__ == api_model.__name__
+        and name in schema["$defs"]
     }
 
 
@@ -199,7 +207,7 @@ def _build_schema() -> dict[str, Any]:
 
 def main() -> None:
     schema = _build_schema()
-    overrides = _enum_overrides() | _scalar_overrides()
+    overrides = _enum_overrides(schema) | _scalar_overrides()
     with tempfile.TemporaryDirectory() as tmp:
         schema_file = Path(tmp) / "api_model.schema.json"
         schema_file.write_text(json.dumps(schema, indent=2), encoding="utf-8")

@@ -7,8 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 ### Added
 - **Python 3.15 is supported.** CI now runs the tests on Python 3.12 to 3.15.
+- **`order` parameter (`ListOrder.ASC` / `DESC`)** on `vorgang_get`, `s_get` and `auth_listing` (spec 0.2.10). Needs backend 0.3.7. If you omit `order`, `vorgang_get` and `s_get` sort as before, but `auth_listing` on 0.3.7 starts with the key that expires first; pass `DESC` for the old order.
+- **`api_model.ListOrder`** (`asc` / `desc`), the same values as the client's `ListOrder`, for code that builds requests from `api_model` types.
+- **Never pass `order` to `vorgang_bulk_delete`:** the client accepts it, but it does not affect the deletion. `order=ListOrder.DESC` without a filter bypasses the backend's protection against empty filters and deletes every Vorgang. `page`, `per_page` and empty values such as `org=""` do the same, also before 0.3.7 ([pazufa-backend#300](https://codeberg.org/PaZuFa/pazufa-backend/issues/300)).
 
 ### Changed
+- **Client updated to spec 0.2.10** (backend 0.3.7). Still broken since spec 0.2.5: `s_get`, `kal_get` and `kal_date_get` raise `ValueError` on every non-empty response, because the spec declares an object where the backend sends a list ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
+- **`validate_for_upload` rejects `Vorgangstyp.bw_einsatz`** with `UploadValidationError`, because backend 0.3.7 does. Use `bu_antrag_bweinsatz`. Downloaded data with the old value still parses.
 - **Dependencies updated.**
 - **`make update-deps`** updates `poetry.lock`, only taking releases at least 7 days old.
 - **`normalize_url` can return a different URL for hosts with `ß`:** w3lib 2.6 turns `faß.de` into `xn--fa-hia.de`, not `fass.de`. Only relevant if you compare such URLs with stored ones.
@@ -16,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **`httpx` and `attrs` are declared as dependencies.** The API client imports both, but they were only installed because other packages need them.
+- **`api_model_working` no longer contains duplicate root models.** Since pydantic 2.14.4 the mirror held unused copies of the three wrappers (`WorkingRootModelUnionDokumentUUID` and two more with similar names). They are gone; use `WorkingHashWrapper`, `WorkingZusammenfassungWrapper` and `WorkingDokumentOrApiId`.
 - **`validation_context` reaches the validators with Instructor 1.18 too.** pip and uv already installed 1.18, which ignored it without an error, so e.g. `extract_relevant_section` did not reject lines outside the chunk.
 
 ### Security
