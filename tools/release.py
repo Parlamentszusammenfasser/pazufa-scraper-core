@@ -1,6 +1,6 @@
 """Cut a release on main: pick the version, bump files, commit and tag.
 
-Run by the manual ``release`` step in ``.woodpecker.yml``, which then pushes
+Run by the manual ``release`` step in ``.woodpecker/release.yml``, which then pushes
 the commit and the tag; the tag pipeline publishes to (Test)PyPI.
 
 ``RELEASE_VERSION`` (env) sets the version, e.g. ``0.4.0`` or ``0.4.0rc1``;

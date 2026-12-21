@@ -142,10 +142,10 @@ For this to keep working, the API client stays open to instrumentation (`httpx_a
 
 ## CI Workflow
 
-The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline is defined in `.woodpecker.yml` and runs on
+The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline is defined in `.woodpecker/` and runs on
 pull requests, pushes to `main`, tags, and manual runs.
 
-**Always** — CI steps run in parallel after setup:
+**Always** — `checks.yml` and `test.yml` run in parallel:
 
 | Step                    | What it does                                                        |
 |-------------------------|---------------------------------------------------------------------|
@@ -154,15 +154,15 @@ pull requests, pushes to `main`, tags, and manual runs.
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy`                |
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
 | `licenses`              | Checks dependency license compliance via `pylic`                    |
-| `test`                  | Runs the test suite via `pytest`                                    |
+| `test`                  | Runs `pytest` on Python 3.12, 3.13 and 3.14 (`test.yml`)            |
 
 If `audit` fails, follow
 the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).
 
-**On manual run** — after all CI steps pass, `release` bumps the version, commits, tags and pushes to `main` (see
-[Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.
+**On manual run** (`release.yml`) — after all CI steps pass, `release` bumps the version, commits, tags and
+pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.
 
-**On tag push** — publish steps run after all CI steps pass:
+**On tag push** (`release.yml`) — publish steps run after all CI steps pass:
 
 | Step               | What it does                                            |
 |--------------------|---------------------------------------------------------|
@@ -174,10 +174,10 @@ the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/pag
 | `publish-testpypi` | Uploads to TestPyPI (tags matching `vX.Y.ZrcN`)         |
 | `publish-pypi`     | Uploads to PyPI (clean `vX.Y.Z` tags, maintainers only) |
 
-All steps except `check-on-main` (git image) use the Python 3.12 image; both are pinned by digest at the top of
-`.woodpecker.yml`. Poetry and twine are installed from `tools/ci-requirements.txt` with enforced hashes;
-`make ci-requirements` updates them. The virtualenv is created inside the project (`.venv/`) so later steps can use it
-directly without reinstalling.
+All steps except `test` (one image per version) and `check-on-main` (git image) use the Python 3.12 image; all images
+are pinned by digest at the top of each file. Poetry and twine are installed from `tools/ci-requirements.txt` with
+enforced hashes; `make ci-requirements` updates them. The virtualenv is created inside the project (`.venv/`) so later
+steps of `checks.yml` can use it directly without reinstalling.
 
 ## Usage
 
