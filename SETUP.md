@@ -155,7 +155,9 @@ pull requests, pushes to `main`, tags, and manual runs.
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
 | `licenses`              | Checks dependency license compliance via `pylic`                    |
 | `package`               | Builds the wheel, installs it without dev dependencies, imports it  |
-| `test`                  | Runs `pytest` on Python 3.12 to 3.15 (`test.yml`)                   |
+| `test`                  | Runs `pytest`                                                       |
+
+`package` and `test` are in `test.yml` and run on Python 3.12 to 3.15.
 
 If `audit` fails, follow
 the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).
@@ -175,8 +177,8 @@ pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other bra
 | `publish-testpypi` | Uploads to TestPyPI (tags matching `vX.Y.ZrcN`)         |
 | `publish-pypi`     | Uploads to PyPI (clean `vX.Y.Z` tags, maintainers only) |
 
-All steps except `test` (one image per version) and `check-on-main` (git image) use the Python 3.12 image; all images
-are pinned by digest at the top of each file. Poetry and twine are installed from `tools/ci-requirements.txt` with
+All steps except those in `test.yml` (one image per version) and `check-on-main` (git image) use the Python 3.12 image;
+all images are pinned by digest at the top of each file. Poetry and twine are installed from `tools/ci-requirements.txt` with
 enforced hashes; `make ci-requirements` updates them. The virtualenv is created inside the project (`.venv/`) so later
 steps of `checks.yml` can use it directly without reinstalling.
 

@@ -62,27 +62,3 @@ steps:
     depends_on: [ setup , check-lock]
     commands:
       - .venv/bin/pylic check
-
-  # What users get: the wheel with its runtime dependencies only. Fails if a module
-  # needs a dev dependency or a mapping file is missing from the wheel.
-  - name: package
-    image: *python_image
-    environment:
-      PIP_ONLY_BINARY: ":all:"
-    commands:
-      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
-      - poetry build
-      - twine check dist/* --strict
-      - python -m venv /tmp/wheel && . /tmp/wheel/bin/activate
-      - poetry install --only main --no-root --no-interaction
-      - pip install --quiet --no-deps dist/*.whl
-      - cd /tmp
-      - |
-        python -c "
-        import importlib, pkgutil
-        import pazufa_corelib, pazufa_corelib.normalization as n
-        for module in pkgutil.walk_packages(pazufa_corelib.__path__, 'pazufa_corelib.'):
-            importlib.import_module(module.name)
-        n.AuthorResolver(), n.OrganizationResolver(), n.SchlagwortResolver()
-        print('OK:', pazufa_corelib.__file__)
-        "
