@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **`httpx` and `attrs` are declared as dependencies.** The API client imports both, but they were only installed because other packages need them.
+- **`api_model_working` no longer contains duplicate root models.** Since pydantic 2.14.4 the mirror held unused copies of the three wrappers (`WorkingRootModelUnionDokumentUUID` and two more with similar names). They are gone; use `WorkingHashWrapper`, `WorkingZusammenfassungWrapper` and `WorkingDokumentOrApiId`.
 - **`validation_context` reaches the validators with Instructor 1.18 too.** pip and uv already installed 1.18, which ignored it without an error, so e.g. `extract_relevant_section` did not reject lines outside the chunk.
 
 ### Security

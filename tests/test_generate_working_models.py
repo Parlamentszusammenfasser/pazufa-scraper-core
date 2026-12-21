@@ -23,3 +23,14 @@ def test_enum_overrides_only_cover_referenced_enums() -> None:
     assert overrides["Vorgangstyp"] == "pazufa_corelib.api_model.Vorgangstyp"
     for unused in ("ListOrder", "DokumentFormat", "EnumerationNames"):
         assert unused not in overrides
+
+
+def test_source_models_skip_parametrised_root_model_bases() -> None:
+    """``RootModel[...]`` bases would come out as duplicate working models."""
+    names = [model.__name__ for model in _module._source_models()]
+
+    assert "HashWrapper" in names
+    assert not [name for name in names if name.startswith("RootModel[")]
+    assert not [
+        name for name in _module._build_schema()["$defs"] if "RootModel" in name
+    ]

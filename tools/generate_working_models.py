@@ -87,7 +87,12 @@ def _source_models() -> list[type[BaseModel]]:
             continue
         if obj.__module__ != api_model.__name__:
             continue
-        if getattr(obj, "__pydantic_generic_metadata__", {}).get("parameters"):
+        generic_metadata = getattr(obj, "__pydantic_generic_metadata__", {})
+        if generic_metadata.get("parameters"):
+            continue
+        # `RootModel[...]` bases of the wrappers: since pydantic 2.14.4 they
+        # report this module, and would come out as duplicate root models.
+        if generic_metadata.get("origin"):
             continue
         models.append(obj)
     return models
