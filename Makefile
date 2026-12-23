@@ -39,14 +39,14 @@ check:
 
 # Single steps stream their output live.
 lint:
-	$(RUN_CHECKS) -v lint
+	$(RUN_CHECKS) -v lint format-check
 
 typecheck:
 	$(RUN_CHECKS) -v typecheck
 
 security:
 	# Ignored vulnerabilities are listed in pip-audit-ignore.yaml
-	$(RUN_CHECKS) -v security
+	$(RUN_CHECKS) -v security security-ci
 
 licenses:
 	$(RUN_CHECKS) -v licenses

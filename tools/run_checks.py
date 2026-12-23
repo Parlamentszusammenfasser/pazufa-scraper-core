@@ -180,14 +180,18 @@ def build_steps(operating_system: str) -> tuple[Step, ...]:
             warnings=PYTEST_WARNINGS,
             errors=PYTEST_ERRORS,
         ),
-        step("lint", py("ruff check"), py("ruff format --check")),
+        # Every step runs one command: a step stops at its first failing command, so
+        # a second command would stay unrun and unreported after a failure.
+        step("lint", py("ruff check")),
+        step("format-check", py("ruff format --check")),
         step("typecheck", py("mypy pazufa_corelib")),
         # The wrapper runs detect-secrets-hook, which fails on new secrets;
         # "detect-secrets scan --baseline" would add them to the baseline and pass.
         step("secrets-scan", py("tools.run_secrets_scan")),
+        step("security", py("tools.run_pip_audit")),
+        # The hash-pinned tools of the CI pipeline, audited apart from the project.
         step(
-            "security",
-            py("tools.run_pip_audit"),
+            "security-ci",
             py(
                 "tools.run_pip_audit -r tools/ci-requirements.txt "
                 "--require-hashes --disable-pip"
