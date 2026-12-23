@@ -1,9 +1,10 @@
 """Run all project checks and print a summary.
 
 Every step runs even if an earlier one fails. Normal mode captures the output
-and prints only the output of failed steps. Passed steps whose output contains
-warnings (where a step knows how to find them) are marked in the summary;
-verbose mode streams everything, warnings included.
+and prints the output of failed steps in full (--errors short shows only the
+relevant part, --errors none nothing). Passed steps whose output contains
+warnings (where a step knows how to find them) are marked in the summary; their
+text is printed with --show-warnings. Verbose mode streams everything.
 
 Usage::
 
@@ -13,6 +14,8 @@ Usage::
     poetry run python -m tools.run_checks -j 4          # run steps in parallel
     poetry run python -m tools.run_checks --color never # also: NO_COLOR, FORCE_COLOR
     poetry run python -m tools.run_checks --progress never  # no live board
+    poetry run python -m tools.run_checks --errors short    # relevant part only
+    poetry run python -m tools.run_checks --show-warnings   # print the warnings
 
 On a terminal the steps are shown as a live board on stderr while they run.
 
@@ -40,7 +43,6 @@ from typing import Final, Optional, TextIO
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
 PY: Final = sys.executable
-SECRETS_BASELINE: Final = REPO_ROOT / ".secrets.baseline"
 
 # pytest reports warnings in two places. The group of each pattern is the text
 # to show; matches are shown in this order.
@@ -52,6 +54,25 @@ PYTEST_WARNINGS: Final = (
     # The "warnings summary" section printed at the end of the run.
     re.compile(r"^=+ warnings summary =+\n(.*?)\n-- Docs:", re.MULTILINE | re.DOTALL),
 )
+
+# The relevant part of a failed pytest run for --errors short. The patterns run on
+# the output without ANSI codes; the sections end at the next "=== header ===".
+PYTEST_ERRORS: Final = (
+    # The failures (or collection errors) with their tracebacks.
+    re.compile(
+        r"^(=+ (?:FAILURES|ERRORS) =+\n.*?)(?=^=+ |\Z)", re.MULTILINE | re.DOTALL
+    ),
+    # A failed coverage threshold.
+    re.compile(r"^((?:FAIL|ERROR)\b.*[Cc]overage.*)$", re.MULTILINE),
+    # The list of failed tests.
+    re.compile(
+        r"^(=+ short test summary info =+\n.*?)(?=^=+ |\Z)", re.MULTILINE | re.DOTALL
+    ),
+    # The closing line with the counts.
+    re.compile(r"^(=+ .*\b\d+ (?:failed|errors?)\b.* =+)$", re.MULTILINE),
+)
+SHORT_ERROR_LINES: Final = 30  # --errors short falls back to the last lines
+ANSI_CODE: Final = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
 # Data Models
@@ -65,6 +86,7 @@ class Step:
     commands: tuple[tuple[str, ...], ...]
     requires: Optional[str] = None
     warnings: tuple[re.Pattern[str], ...] = ()  # patterns that find warnings in output
+    errors: tuple[re.Pattern[str], ...] = ()  # patterns for the relevant failure part
 
 
 class Status(StrEnum):
@@ -81,6 +103,7 @@ class Result:
     output: str
     reason: Optional[str] = None
     warnings: Optional[str] = None  # warnings found in the output of a passed step
+    errors: Optional[str] = None  # the relevant part of the output of a failed step
 
 
 @dataclass
@@ -119,9 +142,10 @@ def step(
     *commands: tuple[str, ...],
     requires: Optional[str] = None,
     warnings: tuple[re.Pattern[str], ...] = (),
+    errors: tuple[re.Pattern[str], ...] = (),
 ) -> Step:
     """Build a Step from one or more commands."""
-    return Step(name, commands, requires, warnings)
+    return Step(name, commands, requires, warnings, errors)
 
 
 def _license_flags(operating_system: str) -> tuple[str, ...]:
@@ -150,18 +174,17 @@ def build_steps(operating_system: str) -> tuple[Step, ...]:
     """
     return (
         # The slowest step goes first, so it starts right away in parallel runs.
-        step("test", py("pytest -v"), warnings=PYTEST_WARNINGS),
+        step(
+            "test",
+            py("pytest -v"),
+            warnings=PYTEST_WARNINGS,
+            errors=PYTEST_ERRORS,
+        ),
         step("lint", py("ruff check"), py("ruff format --check")),
         step("typecheck", py("mypy pazufa_corelib")),
-        step(
-            "secrets-scan",
-            # Relative path: detect-secrets only skips the baseline file itself
-            # when the name matches the scanned (relative) file names.
-            py(
-                "detect_secrets scan --baseline",
-                str(SECRETS_BASELINE.relative_to(REPO_ROOT)),
-            ),
-        ),
+        # The wrapper runs detect-secrets-hook, which fails on new secrets;
+        # "detect-secrets scan --baseline" would add them to the baseline and pass.
+        step("secrets-scan", py("tools.run_secrets_scan")),
         step(
             "security",
             py("tools.run_pip_audit"),
@@ -176,8 +199,10 @@ def build_steps(operating_system: str) -> tuple[Step, ...]:
 
 
 # Running the Steps
-async def _execute_step(step: Step, verbose: bool) -> tuple[Status, str, Optional[str]]:
-    """Execute a single step."""
+async def _execute_step(
+    step: Step, verbose: bool, env: Optional[Mapping[str, str]] = None
+) -> tuple[Status, str, Optional[str]]:
+    """Execute a single step; ``env`` replaces the environment of its processes."""
     if step.requires is not None and not which(step.requires):
         return Status.SKIPPED, "", f"Required {step.requires} not found."
 
@@ -187,6 +212,7 @@ async def _execute_step(step: Step, verbose: bool) -> tuple[Status, str, Optiona
             process = await asyncio.create_subprocess_exec(
                 *command,
                 cwd=REPO_ROOT,
+                env=env,
                 stdout=None if verbose else asyncio.subprocess.PIPE,
                 stderr=None if verbose else asyncio.subprocess.STDOUT,
             )
@@ -211,21 +237,94 @@ async def _execute_step(step: Step, verbose: bool) -> tuple[Status, str, Optiona
     return Status.PASSED, "".join(outputs), None
 
 
-def extract_warnings(output: str, patterns: Sequence[re.Pattern[str]]) -> Optional[str]:
+def _without_ansi(text: str) -> tuple[str, list[int]]:
+    """Return ``text`` without ANSI codes and, per remaining character, its index."""
+    pieces: list[str] = []
+    offsets: list[int] = []
+    position = 0
+    for code in ANSI_CODE.finditer(text):
+        pieces.append(text[position : code.start()])
+        offsets.extend(range(position, code.start()))
+        position = code.end()
+    pieces.append(text[position:])
+    offsets.extend(range(position, len(text)))
+    return "".join(pieces), offsets
+
+
+def find_groups(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Return group 1 of every match of ``pattern``, ignoring ANSI codes.
+
+    The tools color their output, even in the middle of the lines a pattern has to
+    match. So the pattern runs on the text without codes, but the pieces it finds
+    are cut from the original text and keep their colors. Whitespace around a
+    piece is dropped.
+    """
+    plain, offsets = _without_ansi(text)
+    pieces = []
+    for match in pattern.finditer(plain):
+        start, end = match.span(1)
+        group = plain[start:end]
+        start += len(group) - len(group.lstrip())
+        end -= len(group) - len(group.rstrip())
+        if start >= end:
+            continue
+        # From just after the previous visible character to the next one, so that
+        # the codes opening and closing the piece come along.
+        raw_start = offsets[start - 1] + 1 if start else 0
+        raw_end = offsets[end] if end < len(offsets) else len(text)
+        piece = text[raw_start:raw_end]
+        codes = ANSI_CODE.findall(piece)
+        if codes and codes[-1] not in (RESET, "\x1b[m"):  # a color is left open
+            piece += RESET
+        pieces.append(piece)
+    return pieces
+
+
+def extract_matches(output: str, patterns: Sequence[re.Pattern[str]]) -> Optional[str]:
     """Collect the text the patterns find in ``output``, without duplicates."""
-    found = [m.group(1).strip() for p in patterns for m in p.finditer(output)]
-    unique = list(dict.fromkeys(text for text in found if text))
-    return "\n\n".join(unique) or None
+    found = [piece for pattern in patterns for piece in find_groups(pattern, output)]
+    return "\n\n".join(dict.fromkeys(found)) or None
 
 
-async def run_step(step: Step, verbose: bool = False) -> Result:
+def tail_lines(text: str, count: int) -> str:
+    """Return the last ``count`` lines of ``text``, with a note on the hidden ones."""
+    lines = text.rstrip().splitlines()
+    if len(lines) <= count:
+        return "\n".join(lines)
+    return "\n".join(
+        [f"... {len(lines) - count} earlier lines hidden", *lines[-count:]]
+    )
+
+
+def child_environment(color: bool, environ: Mapping[str, str]) -> dict[str, str]:
+    """Return the environment of the step processes, matching the ``color`` choice.
+
+    Their output is captured, so the tools would not color it on their own.
+    FORCE_COLOR makes ruff, pytest and others do it; NO_COLOR switches it off, also
+    when the caller exported FORCE_COLOR.
+    """
+    env = dict(environ)
+    if color:
+        env.pop("NO_COLOR", None)
+        env["FORCE_COLOR"] = "1"
+    else:
+        env.pop("FORCE_COLOR", None)
+        env["NO_COLOR"] = "1"
+    return env
+
+
+async def run_step(
+    step: Step, verbose: bool = False, env: Optional[Mapping[str, str]] = None
+) -> Result:
     """Runs a step and times it."""
     start = time.perf_counter()
-    status, output, reason = await _execute_step(step, verbose)
-    # A failed step prints its whole output anyway, so look at passed steps only.
+    status, output, reason = await _execute_step(step, verbose, env)
+    # A failed step prints its whole output anyway, so look for warnings in passed
+    # steps only; for failed steps find the relevant part, for --errors short.
     warnings = (
-        extract_warnings(output, step.warnings) if status is Status.PASSED else None
+        extract_matches(output, step.warnings) if status is Status.PASSED else None
     )
+    errors = extract_matches(output, step.errors) if status is Status.FAILED else None
 
     return Result(
         name=step.name,
@@ -234,6 +333,7 @@ async def run_step(step: Step, verbose: bool = False) -> Result:
         output=output,
         reason=reason,
         warnings=warnings,
+        errors=errors,
     )
 
 
@@ -243,10 +343,12 @@ async def run_all(
     jobs: int,
     verbose: bool,
     progress: Optional[Progress] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> list[Result]:
     """Run all steps, at most ``jobs`` at a time, and return results in step order.
 
-    ``progress``, if given, is told when each step starts and finishes.
+    ``progress``, if given, is told when each step starts and finishes. ``env``
+    replaces the environment of the step processes.
     """
     semaphore = asyncio.Semaphore(jobs)
 
@@ -254,7 +356,7 @@ async def run_all(
         async with semaphore:  # a step is "running" only once it holds a slot
             if progress is not None:
                 progress.start(step.name)
-            result = await run_step(step, verbose)
+            result = await run_step(step, verbose, env)
             if progress is not None:
                 progress.finish(result)
             return result
@@ -397,8 +499,17 @@ def _format_row(
 
 
 def format_summary(
-    results: Sequence[Result], *, unicode: bool = True, color: bool = False
+    results: Sequence[Result],
+    *,
+    unicode: bool = True,
+    color: bool = False,
+    warnings_shown: bool = False,
 ) -> str:
+    """Format the result rows, the totals and the hints.
+
+    ``warnings_shown`` tells that the warnings are printed already, so the hint on
+    how to show them is left out.
+    """
     name_width = max((len(r.name) for r in results), default=0)
     marker_width = _marker_width(unicode)
 
@@ -430,10 +541,11 @@ def format_summary(
     lines.append(totals)
 
     warned = [r.name for r in results if r.warnings]
-    if warned:
+    if warned and not warnings_shown:
         lines.append(
             f"Warnings in: {' '.join(warned)}"
-            f"   (show with: python -m tools.run_checks -v {' '.join(warned)})"
+            f"   (show with: python -m tools.run_checks --show-warnings "
+            f"{' '.join(warned)})"
         )
 
     failed = [r.name for r in results if r.status is Status.FAILED]
@@ -446,13 +558,51 @@ def format_summary(
     return "\n".join(lines)
 
 
-def format_failures(results: Sequence[Result], *, color: bool = False) -> str:
-    """Return the captured output of the failed steps, one block per step."""
+def format_failures(
+    results: Sequence[Result], *, color: bool = False, mode: str = "full"
+) -> str:
+    """Return the captured output of the failed steps, one block per step.
+
+    ``mode`` is the ``--errors`` option: "full" prints the whole output, "short"
+    only the relevant part (what the step's error patterns find, else the last
+    lines), and "none" nothing.
+    """
+    if mode == "none":
+        return ""
+
+    blocks = []
+    for result in results:
+        if result.status is not Status.FAILED:
+            continue
+        if mode == "full":
+            text = result.output
+        else:
+            text = result.errors or tail_lines(result.output, SHORT_ERROR_LINES)
+        if text.strip():
+            header = paint(
+                f"===== {result.name} ({result.reason}) =====", "red", color=color
+            )
+            blocks.append(f"{header}\n{text.rstrip()}")
+
+    if mode == "short" and blocks:
+        blocks.append(
+            paint(
+                "(--errors short shows the relevant part only; "
+                "--errors full shows everything)",
+                "dim",
+                color=color,
+            )
+        )
+    return "\n\n".join(blocks)
+
+
+def format_warnings(results: Sequence[Result], *, color: bool = False) -> str:
+    """Return the warnings found in passed steps, one block per step."""
     blocks = [
-        f"{paint(f'===== {r.name} ({r.reason}) =====', 'red', color=color)}\n"
-        f"{r.output.rstrip()}"
+        f"{paint(f'===== {r.name} (warnings) =====', 'yellow', color=color)}\n"
+        f"{r.warnings}"
         for r in results
-        if r.status is Status.FAILED and r.output.strip()
+        if r.warnings
     ]
     return "\n\n".join(blocks)
 
@@ -601,16 +751,23 @@ async def run_with_board(
     unicode: bool = True,
     color: bool = False,
 ) -> list[Result]:
-    """Run the steps and, if a ``board`` stream is given, show their live progress."""
+    """Run the steps and, if a ``board`` stream is given, show their live progress.
+
+    Unless the output is streamed (``verbose``), the step processes get an
+    environment that makes their captured output follow the ``color`` choice.
+    """
+    env = None if verbose else child_environment(color, os.environ)
     if board is None:
-        return await run_all(steps, jobs=jobs, verbose=verbose)
+        return await run_all(steps, jobs=jobs, verbose=verbose, env=env)
 
     progress = Progress(tuple(s.name for s in steps))
     animation = asyncio.create_task(
         animate(progress, board, unicode=unicode, color=color)
     )
     try:
-        return await run_all(steps, jobs=jobs, verbose=verbose, progress=progress)
+        return await run_all(
+            steps, jobs=jobs, verbose=verbose, progress=progress, env=env
+        )
     finally:
         animation.cancel()
         await asyncio.gather(animation, return_exceptions=True)  # let it clean up
@@ -655,6 +812,19 @@ def build_parser(steps: Sequence[Step]) -> argparse.ArgumentParser:
         default="auto",
         help="live board on stderr while the steps run; auto needs a terminal "
         "and is off in CI and with -v (default: auto)",
+    )
+    parser.add_argument(
+        "--errors",
+        choices=("full", "short", "none"),
+        default="full",
+        help="output of failed steps: the whole output, only the relevant part, "
+        "or none; ignored with -v (default: full)",
+    )
+    parser.add_argument(
+        "--show-warnings",
+        action="store_true",
+        help="print the warnings of passed steps (default: only mark them); "
+        "ignored with -v",
     )
     return parser
 
@@ -735,12 +905,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 130
     duration = time.perf_counter() - start
 
+    warnings_shown = args.show_warnings and not args.verbose
     if not args.verbose:  # verbose mode has already streamed the output
-        failures = format_failures(results, color=color)
-        if failures:
-            print(failures, end="\n\n")
+        details = [format_failures(results, color=color, mode=args.errors)]
+        if warnings_shown:
+            details.append(format_warnings(results, color=color))
+        for text in details:
+            if text:
+                print(text, end="\n\n")
     print(f"{len(results)} steps in {duration:.1f}s on {platform.system()}.")
-    print(format_summary(results, unicode=supports_unicode(sys.stdout), color=color))
+    print(
+        format_summary(
+            results,
+            unicode=supports_unicode(sys.stdout),
+            color=color,
+            warnings_shown=warnings_shown,
+        )
+    )
 
     return 1 if any(r.status is Status.FAILED for r in results) else 0
 

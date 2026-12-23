@@ -6,6 +6,7 @@ interpreter; no project tool (ruff, mypy, pytest, pip-audit) is ever invoked.
 
 import asyncio
 import io
+import os
 import re
 import sys
 from typing import Optional
@@ -16,6 +17,7 @@ from tools import run_checks
 from tools.run_checks import (
     HIDE_CURSOR,
     PY,
+    PYTEST_ERRORS,
     PYTEST_WARNINGS,
     SHOW_CURSOR,
     STYLES,
@@ -25,12 +27,15 @@ from tools.run_checks import (
     Step,
     animate,
     build_steps,
+    child_environment,
     clear_board,
     cmd,
-    extract_warnings,
+    extract_matches,
+    find_groups,
     find_missing_modules,
     format_failures,
     format_summary,
+    format_warnings,
     main,
     paint,
     py,
@@ -42,6 +47,7 @@ from tools.run_checks import (
     select_steps,
     step,
     supports_unicode,
+    tail_lines,
     use_board,
     use_color,
 )
@@ -78,7 +84,7 @@ def _result(
     )
 
 
-# Excerpts of real pytest output, see extract_warnings.
+# Excerpts of real pytest output, see extract_matches.
 PYTEST_STARTUP_WARNING = (
     "/venv/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: "
     'The configuration option "asyncio_default_fixture_loop_scope" is unset.\n'
@@ -154,11 +160,12 @@ def test_license_flag_only_off_linux(operating_system: str, expected: bool) -> N
     assert ("--allow-extra-safe-licenses" in licenses.commands[0]) is expected
 
 
-def test_secrets_scan_uses_the_relative_baseline_path() -> None:
-    # An absolute path makes detect-secrets scan the baseline file itself and
-    # write the local home directory into it.
+def test_secrets_scan_runs_the_hook_wrapper_and_not_scan_baseline() -> None:
+    # "detect-secrets scan --baseline" adds new secrets to the baseline and exits 0,
+    # so it can never fail; tools.run_secrets_scan runs detect-secrets-hook.
     scan = {s.name: s for s in build_steps("linux")}["secrets-scan"]
-    assert scan.commands[0][-1] == ".secrets.baseline"
+
+    assert scan.commands == (py("tools.run_secrets_scan"),)
 
 
 def test_only_poetry_check_requires_an_executable() -> None:
@@ -286,15 +293,22 @@ def test_format_summary_hints_how_to_show_the_warnings() -> None:
     )
 
     assert "Warnings in: test x" in text
-    assert "python -m tools.run_checks -v test x" in text
+    assert "python -m tools.run_checks --show-warnings test x" in text
+
+
+def test_format_summary_leaves_out_the_hint_when_the_warnings_are_shown() -> None:
+    text = format_summary([_result("test", warnings="a")], warnings_shown=True)
+
+    assert "(warnings)" in text  # the marker stays
+    assert "Warnings in" not in text
 
 
 def test_format_summary_has_no_warning_hint_without_warnings() -> None:
     assert "Warnings in" not in format_summary([_result("lint")])
 
 
-def test_extract_warnings_finds_startup_warnings() -> None:
-    found = extract_warnings(PYTEST_STARTUP_WARNING + "...\n", PYTEST_WARNINGS)
+def test_extract_matches_finds_startup_warnings() -> None:
+    found = extract_matches(PYTEST_STARTUP_WARNING + "...\n", PYTEST_WARNINGS)
 
     assert found is not None
     assert found.startswith("/venv/site-packages/pytest_asyncio/plugin.py:306:")
@@ -304,8 +318,8 @@ def test_extract_warnings_finds_startup_warnings() -> None:
     assert "warnings.warn(" not in found
 
 
-def test_extract_warnings_finds_the_summary_section() -> None:
-    found = extract_warnings(
+def test_extract_matches_finds_the_summary_section() -> None:
+    found = extract_matches(
         PYTEST_CLEAN_OUTPUT + PYTEST_SUMMARY_WARNING, PYTEST_WARNINGS
     )
 
@@ -316,9 +330,9 @@ def test_extract_warnings_finds_the_summary_section() -> None:
     assert "warnings summary" not in found
 
 
-def test_extract_warnings_reports_both_kinds_without_duplicates() -> None:
+def test_extract_matches_reports_both_kinds_without_duplicates() -> None:
     output = PYTEST_STARTUP_WARNING + PYTEST_SUMMARY_WARNING
-    found = extract_warnings(output, PYTEST_WARNINGS)
+    found = extract_matches(output, PYTEST_WARNINGS)
 
     assert found is not None
     assert found.count("asyncio_default_fixture_loop_scope") == 1
@@ -327,13 +341,13 @@ def test_extract_warnings_reports_both_kinds_without_duplicates() -> None:
     assert found.index("asyncio_default") < found.index("PytestRemovedIn10Warning")
 
 
-def test_extract_warnings_ignores_clean_output() -> None:
+def test_extract_matches_ignores_clean_output() -> None:
     # A test name that contains the word "warning" is not a warning.
-    assert extract_warnings(PYTEST_CLEAN_OUTPUT, PYTEST_WARNINGS) is None
+    assert extract_matches(PYTEST_CLEAN_OUTPUT, PYTEST_WARNINGS) is None
 
 
-def test_extract_warnings_without_patterns_finds_nothing() -> None:
-    assert extract_warnings(PYTEST_SUMMARY_WARNING, ()) is None
+def test_extract_matches_without_patterns_finds_nothing() -> None:
+    assert extract_matches(PYTEST_SUMMARY_WARNING, ()) is None
 
 
 def test_only_the_test_step_looks_for_warnings() -> None:
@@ -577,6 +591,266 @@ def test_use_board(mode: str, overrides: dict[str, object], expected: bool) -> N
     assert use_board(mode, **kwargs) is expected  # type: ignore[arg-type]
 
 
+def test_format_warnings_shows_one_block_per_step() -> None:
+    text = format_warnings(
+        [
+            _result("lint"),
+            _result("test", warnings="first"),
+            _result("security", warnings="second"),
+        ]
+    )
+    assert text == (
+        "===== test (warnings) =====\nfirst\n\n===== security (warnings) =====\nsecond"
+    )
+
+
+def test_format_warnings_is_empty_without_warnings() -> None:
+    assert format_warnings([_result("lint")]) == ""
+
+
+def test_format_warnings_colors_the_headers_yellow() -> None:
+    text = format_warnings([_result("test", warnings="w")], color=True)
+
+    assert text.startswith(STYLES["yellow"] + "===== test (warnings) =====")
+    assert ANSI.sub("", text) == format_warnings([_result("test", warnings="w")])
+
+
+# --- failure output --------------------------------------------------------
+
+
+def _failed(output: str, errors: Optional[str] = None) -> Result:
+    return Result(
+        name="test",
+        status=Status.FAILED,
+        duration=1.0,
+        output=output,
+        reason="exit code 1",
+        errors=errors,
+    )
+
+
+def test_format_failures_full_shows_the_whole_output() -> None:
+    text = format_failures([_failed("line 1\nline 2\n", errors="line 2")], mode="full")
+
+    assert text == "===== test (exit code 1) =====\nline 1\nline 2"
+
+
+def test_format_failures_short_shows_the_relevant_part_and_a_footer() -> None:
+    text = format_failures(
+        [_failed("noise\nRELEVANT\n", errors="RELEVANT")], mode="short"
+    )
+
+    assert "noise" not in text
+    assert text.startswith("===== test (exit code 1) =====\nRELEVANT")
+    assert text.endswith("--errors full shows everything)")
+
+
+def test_format_failures_short_falls_back_to_the_last_lines() -> None:
+    output = "\n".join(f"line {number}" for number in range(100))
+
+    text = format_failures([_failed(output)], mode="short")
+
+    assert "... 70 earlier lines hidden" in text
+    assert "line 69" not in text
+    assert "line 70" in text
+    assert "line 99" in text
+
+
+def test_format_failures_none_shows_nothing() -> None:
+    assert format_failures([_failed("output", errors="o")], mode="none") == ""
+
+
+def test_format_failures_short_has_no_footer_without_blocks() -> None:
+    assert format_failures([_result("lint")], mode="short") == ""
+
+
+def test_format_failures_colors_the_short_footer() -> None:
+    text = format_failures([_failed("o", errors="o")], mode="short", color=True)
+
+    assert text.endswith(paint(ANSI.sub("", text).splitlines()[-1], "dim", color=True))
+
+
+def test_format_failures_keeps_the_colors_of_the_tool_output() -> None:
+    colored = "\x1b[31mE   boom\x1b[0m"
+
+    text = format_failures([_failed(colored)], mode="full", color=True)
+
+    assert colored in text
+
+
+# --- finding the relevant parts --------------------------------------------
+
+PYTEST_FAILED_OUTPUT = (
+    "============================= test session starts "
+    "==============================\n"
+    "collected 2 items\n"
+    "tests/test_a.py::test_ok PASSED                                    [ 50%]\n"
+    "tests/test_a.py::test_bad FAILED                                   [100%]\n"
+    "=================================== FAILURES "
+    "===================================\n"
+    "___________________________________ test_bad "
+    "___________________________________\n"
+    "\n"
+    "    def test_bad():\n"
+    ">       assert 1 == 2\n"
+    "E       assert 1 == 2\n"
+    "\n"
+    "tests/test_a.py:7: AssertionError\n"
+    "=============================== warnings summary "
+    "===============================\n"
+    "tests/test_a.py::test_ok\n"
+    "  /x/test_a.py:4: UserWarning: careful\n"
+    '    warnings.warn("careful", UserWarning)\n'
+    "\n"
+    "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n"
+    "================================ tests coverage "
+    "================================\n"
+    "TOTAL    7    0   100%\n"
+    "=========================== short test summary info "
+    "============================\n"
+    "FAILED tests/test_a.py::test_bad - assert 1 == 2\n"
+    "==================== 1 failed, 1 passed, 1 warning in 0.05s "
+    "====================\n"
+)
+# The same output as pytest prints it with FORCE_COLOR=1: codes in the middle of
+# the lines that the patterns have to match.
+PYTEST_COLORED_OUTPUT = (
+    PYTEST_FAILED_OUTPUT.replace(
+        "=============================== warnings summary "
+        "===============================",
+        "\x1b[33m=============================== warnings summary "
+        "===============================\x1b[0m",
+    )
+    .replace(
+        "___________________________________ test_bad "
+        "___________________________________",
+        "\x1b[31m\x1b[1m___________________________________ test_bad "
+        "___________________________________\x1b[0m",
+    )
+    .replace("E       assert 1 == 2", "\x1b[1m\x1b[31mE       assert 1 == 2\x1b[0m")
+    .replace("FAILED tests/", "\x1b[31mFAILED\x1b[0m tests/")
+    .replace(
+        "==================== 1 failed, 1 passed, 1 warning in 0.05s "
+        "====================",
+        "\x1b[31m==================== \x1b[31m\x1b[1m1 failed\x1b[0m, "
+        "\x1b[32m1 passed\x1b[0m, \x1b[33m1 warning\x1b[0m\x1b[31m in 0.05s\x1b[0m"
+        "\x1b[31m ====================\x1b[0m",
+    )
+)
+
+
+def test_find_groups_keeps_the_codes_around_the_found_text() -> None:
+    text = "a \x1b[31mred\x1b[0m b"
+
+    assert find_groups(re.compile(r"(red)"), text) == ["\x1b[31mred\x1b[0m"]
+
+
+def test_find_groups_matches_across_codes_in_the_middle() -> None:
+    text = "\x1b[1mWARN\x1b[0m: x\nnext"
+
+    assert find_groups(re.compile(r"^(WARN: x)$", re.MULTILINE), text) == [
+        "\x1b[1mWARN\x1b[0m: x"
+    ]
+
+
+def test_find_groups_closes_a_color_that_is_left_open() -> None:
+    (piece,) = find_groups(re.compile(r"(red)"), "\x1b[31mred")
+
+    assert piece == "\x1b[31mred\x1b[0m"
+
+
+def test_find_groups_drops_whitespace_around_the_found_text() -> None:
+    assert find_groups(re.compile(r"(\s*x\s*)"), "  x  ") == ["x"]
+
+
+def test_find_groups_skips_empty_matches() -> None:
+    assert find_groups(re.compile(r"(\s*)$"), "   ") == []
+
+
+def test_extract_matches_finds_the_failure_parts_of_pytest_output() -> None:
+    found = extract_matches(PYTEST_FAILED_OUTPUT, PYTEST_ERRORS)
+
+    assert found is not None
+    assert found.startswith("=" * 35 + " FAILURES " + "=" * 35)
+    assert "E       assert 1 == 2" in found
+    assert "short test summary info" in found
+    assert "FAILED tests/test_a.py::test_bad - assert 1 == 2" in found
+    assert "1 failed, 1 passed, 1 warning in 0.05s" in found
+    # Everything else is left out.
+    assert "test session starts" not in found
+    assert "PASSED" not in found
+    assert "warnings summary" not in found
+    assert "tests coverage" not in found
+
+
+def test_extract_matches_finds_the_same_in_colored_output() -> None:
+    plain = extract_matches(PYTEST_FAILED_OUTPUT, PYTEST_ERRORS)
+    colored = extract_matches(PYTEST_COLORED_OUTPUT, PYTEST_ERRORS)
+
+    assert colored is not None
+    assert "\x1b[31m" in colored  # the colors are kept ...
+    assert ANSI.sub("", colored) == plain  # ... around the same text
+
+
+def test_extract_matches_finds_warnings_in_colored_output() -> None:
+    plain = extract_matches(PYTEST_FAILED_OUTPUT, PYTEST_WARNINGS)
+    colored = extract_matches(PYTEST_COLORED_OUTPUT, PYTEST_WARNINGS)
+
+    assert plain is not None
+    assert colored is not None
+    assert ANSI.sub("", colored) == plain
+
+
+def test_extract_matches_finds_a_failed_coverage_threshold() -> None:
+    output = "TOTAL 7 0 100%\nFAIL Required test coverage of 85% not reached.\n"
+
+    assert extract_matches(output, PYTEST_ERRORS) == (
+        "FAIL Required test coverage of 85% not reached."
+    )
+
+
+def test_extract_matches_finds_failures_at_the_end_of_quiet_output() -> None:
+    output = "=== FAILURES ===\nE   boom\n"
+
+    assert extract_matches(output, PYTEST_ERRORS) == "=== FAILURES ===\nE   boom"
+
+
+def test_extract_matches_finds_nothing_in_passed_output() -> None:
+    assert extract_matches("1246 passed in 11.8s\n", PYTEST_ERRORS) is None
+
+
+def test_only_the_test_step_has_error_patterns() -> None:
+    patterns = {s.name: s.errors for s in build_steps("linux") if s.errors}
+    assert patterns == {"test": PYTEST_ERRORS}
+
+
+def test_tail_lines_keeps_short_text_as_it_is() -> None:
+    assert tail_lines("a\nb\n", 5) == "a\nb"
+    assert tail_lines("a\nb\n", 2) == "a\nb"
+
+
+def test_tail_lines_cuts_the_beginning_and_says_so() -> None:
+    assert tail_lines("a\nb\nc\nd\n", 2) == "... 2 earlier lines hidden\nc\nd"
+
+
+# --- the environment of the step processes ---------------------------------
+
+
+def test_child_environment_asks_the_tools_for_color() -> None:
+    environ = {"PATH": "/bin", "NO_COLOR": "1"}
+
+    env = child_environment(True, environ)
+
+    assert env == {"PATH": "/bin", "FORCE_COLOR": "1"}
+    assert environ == {"PATH": "/bin", "NO_COLOR": "1"}  # the input is not changed
+
+
+def test_child_environment_switches_color_off() -> None:
+    env = child_environment(False, {"PATH": "/bin", "FORCE_COLOR": "1"})
+
+    assert env == {"PATH": "/bin", "NO_COLOR": "1"}
+
+
 def test_supports_unicode_follows_the_stream_encoding() -> None:
     utf8 = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     ascii_stream = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
@@ -788,6 +1062,54 @@ async def test_run_with_board_restores_the_cursor_when_the_run_breaks(
 
 
 @pytest.mark.asyncio
+async def test_run_step_finds_the_relevant_part_of_a_failed_step() -> None:
+    pattern = re.compile(r"^(RELEVANT.*)$", re.MULTILINE)
+    code = "print('noise'); print('RELEVANT part'); raise SystemExit(1)"
+
+    result = await run_step(step("bad", _python(code), errors=(pattern,)))
+
+    assert result.status is Status.FAILED
+    assert result.errors == "RELEVANT part"
+    assert "noise" in result.output  # the whole output is kept
+    assert result.warnings is None
+
+
+@pytest.mark.asyncio
+async def test_run_step_has_no_error_part_for_a_passed_step() -> None:
+    pattern = re.compile(r"^(RELEVANT.*)$", re.MULTILINE)
+
+    result = await run_step(
+        step("ok", _python("print('RELEVANT part')"), errors=(pattern,))
+    )
+
+    assert result.status is Status.PASSED
+    assert result.errors is None
+
+
+@pytest.mark.asyncio
+async def test_run_step_passes_the_environment_to_the_processes() -> None:
+    code = "import os; print(os.environ.get('RUN_CHECKS_TEST'))"
+
+    result = await run_step(
+        step("env", _python(code)), env={**os.environ, "RUN_CHECKS_TEST": "42"}
+    )
+
+    assert "42" in result.output
+
+
+@pytest.mark.asyncio
+async def test_run_with_board_makes_the_tools_follow_the_color_choice() -> None:
+    code = "import os; print(os.environ.get('FORCE_COLOR'), os.environ.get('NO_COLOR'))"
+    steps = [step("env", _python(code))]
+
+    (colored,) = await run_with_board(steps, jobs=1, verbose=False, color=True)
+    (plain,) = await run_with_board(steps, jobs=1, verbose=False, color=False)
+
+    assert colored.output.strip() == "1 None"
+    assert plain.output.strip() == "None 1"
+
+
+@pytest.mark.asyncio
 async def test_run_all_returns_results_in_step_order() -> None:
     slow = step("slow", _python("import time; time.sleep(0.3)"))
     fast = step("fast", _python("print('x')"))
@@ -857,6 +1179,67 @@ def test_main_only_marks_the_warnings_of_passed_steps(
     assert "(warnings)" in out
     assert "1 with warnings" in out
     assert "Warnings in: w" in out
+    assert "python -m tools.run_checks --show-warnings w" in out
+
+
+def test_main_show_warnings_prints_the_warnings(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = "print('UserWarning: careful')"
+    steps = (
+        step("w", _python(code), warnings=(re.compile(r"^(\w+Warning: .*)", re.M),)),
+    )
+    monkeypatch.setattr(run_checks, "build_steps", lambda operating_system: steps)
+
+    assert main(["--show-warnings"]) == 0
+
+    out = capsys.readouterr().out
+    assert "===== w (warnings) =====\nUserWarning: careful" in out
+    assert "(warnings)" in out  # the marker stays
+    assert "Warnings in" not in out  # no hint, the warnings are shown
+
+
+@pytest.mark.usefixtures("fake_steps")
+def test_main_errors_full_is_the_default(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["bad"]) == 1
+    default = capsys.readouterr().out
+    assert main(["bad", "--errors", "full"]) == 1
+    explicit = capsys.readouterr().out
+
+    for out in (default, explicit):
+        assert "===== bad (exit code 2) =====\nkaputt" in out
+        assert "--errors full shows everything" not in out  # no short-mode footer
+
+
+@pytest.mark.usefixtures("fake_steps")
+def test_main_errors_short_prints_the_relevant_part_and_a_footer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["bad", "--errors", "short"]) == 1
+
+    out = capsys.readouterr().out
+    assert "kaputt" in out  # no error patterns, so the last lines
+    assert "--errors full shows everything" in out
+
+
+@pytest.mark.usefixtures("fake_steps")
+def test_main_errors_none_prints_no_failure_output(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["bad", "--errors", "none"]) == 1  # the exit code does not change
+
+    out = capsys.readouterr().out
+    assert "kaputt" not in out
+    assert "=====" not in out
+    assert "1 failed" in out
+    assert "Rerun failed: python -m tools.run_checks bad" in out
+
+
+@pytest.mark.usefixtures("fake_steps")
+def test_main_rejects_an_unknown_errors_mode() -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(["--errors", "some"])
+    assert raised.value.code == 2
 
 
 @pytest.mark.usefixtures("fake_steps")

@@ -10,7 +10,8 @@ J ?= 4
 help:
 	@echo "Available targets:"
 	@echo "  check          Run all checks, keep going on failure, print a summary"
-	@echo "                 (runs J=4 steps in parallel; V=1 streams all output, one step at a time)"
+	@echo "                 (runs J=4 steps in parallel; V=1 streams all output, one step at a time;"
+	@echo "                  ERRORS=short|none limits the output of failed steps, WARNINGS=1 prints warnings)"
 	@echo "  lint           Run ruff linter and formatter check"
 	@echo "  typecheck      Run mypy"
 	@echo "  security       Run pip-audit"
@@ -26,7 +27,7 @@ help:
 	@echo "  install        Install dev dependencies"
 	@echo "  update-deps    Update poetry.lock to releases at least 7 days old"
 	@echo "  ci-requirements Update the hash-pinned CI tools (needs uv)"
-	@echo "  secrets-scan   Scan for secrets using baseline (non-zero exit if new secrets found)"
+	@echo "  secrets-scan   Check the tracked files against the baseline (non-zero exit if new secrets found)"
 	@echo "  secrets-update Create or update the .secrets.baseline file"
 	@echo "  secrets-audit  Interactively audit the .secrets.baseline file"
 
@@ -34,7 +35,7 @@ help:
 # make: poetry run python -m tools.run_checks). `make -v` is Make's own flag,
 # hence V=1 for verbose.
 check:
-	$(RUN_CHECKS) $(if $(V),-v,-j $(J))
+	$(RUN_CHECKS) $(if $(V),-v,-j $(J)) $(if $(ERRORS),--errors $(ERRORS)) $(if $(WARNINGS),--show-warnings)
 
 # Single steps stream their output live.
 lint:
