@@ -99,8 +99,7 @@ secrets-scan:
 	$(RUN_CHECKS) -v secrets-scan
 
 secrets-update:
-	$(POETRY) detect-secrets scan --update .secrets.baseline || \
-	  $(POETRY) detect-secrets scan > .secrets.baseline
+	$(POETRY) detect-secrets scan --baseline .secrets.baseline
 
 secrets-audit:
 	$(POETRY) detect-secrets audit .secrets.baseline
