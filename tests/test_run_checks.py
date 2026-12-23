@@ -143,12 +143,34 @@ def test_build_steps_names_and_order() -> None:
     assert names == [
         "test",  # the slowest step first, so parallel runs start it right away
         "lint",
+        "format-check",
         "typecheck",
         "secrets-scan",
         "security",
+        "security-ci",
         "licenses",
         "poetry-check",
     ]
+
+
+def test_every_step_runs_a_single_command() -> None:
+    # A step stops at its first failing command, so a second command would stay
+    # unrun, and unreported, after a failure. Independent checks are separate steps.
+    multiple = {
+        s.name: len(s.commands) for s in build_steps("linux") if len(s.commands) != 1
+    }
+
+    assert multiple == {}
+
+
+def test_the_split_steps_cover_the_former_commands() -> None:
+    commands = {s.name: s.commands[0] for s in build_steps("linux")}
+
+    assert commands["lint"] == py("ruff check")
+    assert commands["format-check"] == py("ruff format --check")
+    assert commands["security"] == py("tools.run_pip_audit")
+    assert commands["security-ci"][:4] == (PY, "-m", "tools.run_pip_audit", "-r")
+    assert "--require-hashes" in commands["security-ci"]
 
 
 @pytest.mark.parametrize(
