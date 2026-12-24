@@ -1,4 +1,7 @@
 POETRY := poetry run
+RUN_CHECKS := $(POETRY) python -m tools.run_checks
+# Steps `make check` runs in parallel; the runner needs 1 for verbose output.
+J ?= 4
 
 .PHONY: help check lint typecheck security licenses test coverage format generate generate-models generate-client \
         generate-working-models clean install update-deps \
@@ -6,7 +9,9 @@ POETRY := poetry run
 
 help:
 	@echo "Available targets:"
-	@echo "  check          Run all checks (lint, typecheck, poetry, tests)"
+	@echo "  check          Run all checks, keep going on failure, print a summary"
+	@echo "                 (runs J=4 steps in parallel; V=1 streams all output, one step at a time;"
+	@echo "                  ERRORS=short|none limits the output of failed steps, WARNINGS=1 prints warnings)"
 	@echo "  lint           Run ruff linter and formatter check"
 	@echo "  typecheck      Run mypy"
 	@echo "  security       Run pip-audit"
@@ -22,28 +27,29 @@ help:
 	@echo "  install        Install dev dependencies"
 	@echo "  update-deps    Update poetry.lock to releases at least 7 days old"
 	@echo "  ci-requirements Update the hash-pinned CI tools (needs uv)"
-	@echo "  secrets-scan   Scan for secrets using baseline (non-zero exit if new secrets found)"
+	@echo "  secrets-scan   Check the tracked files against the baseline (non-zero exit if new secrets found)"
 	@echo "  secrets-update Create or update the .secrets.baseline file"
 	@echo "  secrets-audit  Interactively audit the .secrets.baseline file"
 
-check: lint typecheck secrets-scan security licenses
-	poetry check
-	$(POETRY) pytest -v
+# The steps and their commands live in tools/run_checks.py (also usable without
+# make: poetry run python -m tools.run_checks). `make -v` is Make's own flag,
+# hence V=1 for verbose.
+check:
+	$(RUN_CHECKS) $(if $(V),-v,-j $(J)) $(if $(ERRORS),--errors $(ERRORS)) $(if $(WARNINGS),--show-warnings)
 
+# Single steps stream their output live.
 lint:
-	$(POETRY) ruff check
-	$(POETRY) ruff format --check
+	$(RUN_CHECKS) -v lint format-check
 
 typecheck:
-	$(POETRY) mypy pazufa_corelib
+	$(RUN_CHECKS) -v typecheck
 
 security:
 	# Ignored vulnerabilities are listed in pip-audit-ignore.yaml
-	$(POETRY) python -m tools.run_pip_audit
-	$(POETRY) python -m tools.run_pip_audit -r tools/ci-requirements.txt --require-hashes --disable-pip
+	$(RUN_CHECKS) -v security security-ci
 
 licenses:
-	$(POETRY) pylic check
+	$(RUN_CHECKS) -v licenses
 
 test:
 	$(POETRY) pytest -v
@@ -90,11 +96,10 @@ ci-requirements:
 	  --generate-hashes --universal --python-version 3.12 --only-binary :all: --exclude-newer "7 days"
 
 secrets-scan:
-	$(POETRY) detect-secrets scan --baseline .secrets.baseline
+	$(RUN_CHECKS) -v secrets-scan
 
 secrets-update:
-	$(POETRY) detect-secrets scan --update .secrets.baseline || \
-	  $(POETRY) detect-secrets scan > .secrets.baseline
+	$(POETRY) detect-secrets scan --baseline .secrets.baseline
 
 secrets-audit:
 	$(POETRY) detect-secrets audit .secrets.baseline

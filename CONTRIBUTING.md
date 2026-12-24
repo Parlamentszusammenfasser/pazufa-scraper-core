@@ -37,7 +37,7 @@ make check
 | `poetry` (>= 2.4)   | Update `poetry.lock`, min. 7 days old | `make update-deps`      |
 | `datamodel-codegen` | Regenerate API models/client          | `make generate`         |
 | `datamodel-codegen` | Regenerate the all-optional mirror    | `make generate-working-models` |
-| `detect-secrets`    | Scan for secrets against baseline     | `make secrets-scan`     |
+| `detect-secrets`    | Fail on secrets not in the baseline   | `make secrets-scan`     |
 | `detect-secrets`    | Create or update `.secrets.baseline`  | `make secrets-update`   |
 | `detect-secrets`    | Interactively audit baseline findings | `make secrets-audit`    |
 
