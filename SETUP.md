@@ -153,6 +153,7 @@ pull requests, pushes to `main`, tags, and manual runs.
 | `check-lock`            | Verifies the `poetry.lock` file is consistent with `pyproject.toml` |
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy`                |
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
+| `secrets-scan`          | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
 | `licenses`              | Checks dependency license compliance via `pylic`                    |
 | `package`               | Builds the wheel, installs it without dev dependencies, imports it  |
 | `test`                  | Runs `pytest`                                                       |
