@@ -63,7 +63,6 @@ steps:
     commands:
       # The scan reads the file list from git, which the slim image lacks.
       - apt-get update -qq && apt-get install -y -qq --no-install-recommends git > /dev/null
-      - git config --global --add safe.directory "${CI_WORKSPACE}"
       - .venv/bin/python -m tools.run_secrets_scan
 
   - name: licenses
