@@ -46,6 +46,8 @@ steps:
       PIP_ONLY_BINARY: ":all:"
     commands:
       - python -m venv /tmp/newest
+      # Python 3.12 bundles pip 25, which lacks --uploaded-prior-to.
+      - /tmp/newest/bin/pip install --quiet pip==26.3
       - /tmp/newest/bin/pip install --quiet --uploaded-prior-to P7D . pytest pytest-asyncio pytest-cov detect-secrets
       - /tmp/newest/bin/pip list
       # Coverage and cache files would clash with the test step in the same workspace.
