@@ -1,9 +1,9 @@
 # Trunk-based: branches get CI through their pull request, main on every
-# push. `manual` is the release run (see release.yml).
+# push. `manual` is the release run (see release.yml), `cron` the weekly run.
 when:
   - event: push
     branch: main
-  - event: [pull_request, tag, manual]
+  - event: [pull_request, tag, manual, cron]
 
 # Route this workflow to the generic PaZuFa agents.
 labels:

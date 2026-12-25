@@ -1,0 +1,41 @@
+# Posts to Mattermost if checks.yml or test.yml failed on main or in the weekly
+# run. Not for pull requests: their author sees the failed check, and any PR that
+# edits this file could read the webhook URL.
+when:
+  - event: push
+    branch: main
+    status: [failure]
+  - event: cron
+    status: [failure]
+
+depends_on: [checks, test]
+
+# Route this workflow to the generic PaZuFa agents.
+labels:
+  pazufa_scope: generic
+
+skip_clone: true
+
+steps:
+  - name: mattermost
+    # Pinned by digest, same image as in checks.yml.
+    image: python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    when:
+      - status: [failure]
+    environment:
+      # Setup: SETUP.md, "Weekly run".
+      MATTERMOST_WEBHOOK:
+        from_secret: mattermost_webhook  # pragma: allowlist secret
+    commands:
+      - |
+        python -c "
+        import json, os, urllib.request
+        env = os.environ
+        run = 'Weekly run' if env['CI_PIPELINE_EVENT'] == 'cron' else 'CI on main'
+        text = f':rotating_light: {run} failed for {env[\"CI_REPO\"]}: {env[\"CI_PIPELINE_URL\"]}'
+        urllib.request.urlopen(urllib.request.Request(
+            env['MATTERMOST_WEBHOOK'],
+            json.dumps({'text': text}).encode(),
+            {'Content-Type': 'application/json'},
+        ), timeout=30)
+        "

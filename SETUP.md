@@ -143,7 +143,7 @@ For this to keep working, the API client stays open to instrumentation (`httpx_a
 ## CI Workflow
 
 The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline is defined in `.woodpecker/` and runs on
-pull requests, pushes to `main`, tags, and manual runs.
+pull requests, pushes to `main`, tags, manual runs, and once a week.
 
 **Always** — `checks.yml` and `test.yml` run in parallel:
 
@@ -159,6 +159,16 @@ pull requests, pushes to `main`, tags, and manual runs.
 | `test`                  | Runs `pytest`                                                       |
 
 `package` and `test` are in `test.yml` and run on Python 3.12 to 3.15.
+
+**Weekly run** (cron) — the steps above, plus `newest-dependencies`: the tests against the newest releases that
+`pyproject.toml` allows (at least 7 days old) instead of those in `poetry.lock`.
+
+If a check fails there or on `main`, `notify.yml` posts a link to the run in Mattermost. One-time setup in Woodpecker →
+Settings, by a repo admin:
+
+1. Secrets: `mattermost_webhook` = the URL of an incoming webhook, for the events `push` and `cron` only. <!-- pragma: allowlist secret -->
+   Without it, runs on `main` stop with a config error.
+2. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
 
 If `audit` fails, follow
 the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).

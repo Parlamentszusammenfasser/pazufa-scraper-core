@@ -3,7 +3,7 @@
 when:
   - event: push
     branch: main
-  - event: [pull_request, tag, manual]
+  - event: [pull_request, tag, manual, cron]
 
 # Route this workflow to the generic PaZuFa agents.
 labels:
@@ -34,6 +34,22 @@ steps:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - poetry install --with dev --no-interaction --sync
       - .venv/bin/pytest
+
+  # Weekly only: what a fresh `pip install` gives users today, not what poetry.lock
+  # pins. Releases younger than 7 days are left out, as in `make update-deps`.
+  - name: newest-dependencies
+    image: ${PYTHON_IMAGE}
+    depends_on: [] # start with the tests, not after them
+    when:
+      - event: cron
+    environment:
+      PIP_ONLY_BINARY: ":all:"
+    commands:
+      - python -m venv /tmp/newest
+      - /tmp/newest/bin/pip install --quiet --uploaded-prior-to P7D . pytest pytest-asyncio pytest-cov detect-secrets
+      - /tmp/newest/bin/pip list
+      # Coverage and cache files would clash with the test step in the same workspace.
+      - /tmp/newest/bin/pytest --no-cov -p no:cacheprovider
 
   # What users get: the wheel with its runtime dependencies only. Fails if a module
   # needs a dev dependency or a mapping file is missing from the wheel. The venv is

@@ -60,7 +60,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for further detail on tooling and code ge
 
 ## CI Pipeline
 
-The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs on pull requests, pushes to `main`, tags (publish) and manual runs on `main` (release, see [CONTRIBUTING.md](CONTRIBUTING.md#releasing)). The checks:
+The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs on pull requests, pushes to `main`, tags (publish) and manual runs on `main` (release, see [CONTRIBUTING.md](CONTRIBUTING.md#releasing)), and once a week. The checks:
 
 | Step | What it does |
 |------|--------------|
@@ -70,8 +70,9 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 | `secrets-scan` | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
 | `package` | Builds the wheel, installs it without dev dependencies and imports every module |
 | `test` | Runs the test suite via `pytest` |
+| `newest-dependencies` | Weekly run only: the tests against the newest allowed dependencies instead of `poetry.lock` |
 
-`package` and `test` are their own workflow (`.woodpecker/test.yml`), which runs on Python 3.12 to 3.15 in parallel to the others. All images are pinned by digest; the release and publish steps are listed under CI Workflow in [SETUP.md](SETUP.md).
+`package`, `test` and `newest-dependencies` are their own workflow (`.woodpecker/test.yml`), which runs on Python 3.12 to 3.15 in parallel to the others. All images are pinned by digest; the release and publish steps are listed under CI Workflow in [SETUP.md](SETUP.md).
 
 ## Tech Stack
 
