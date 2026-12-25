@@ -167,7 +167,7 @@ If a check fails there or on `main`, `notify.yml` posts a link to the run in Mat
 Settings, by a repo admin:
 
 1. Secrets: `mattermost_webhook` = the URL of an incoming webhook, for the events `push` and `cron` only. <!-- pragma: allowlist secret -->
-   Without it, runs on `main` stop with a config error.
+   Without it, runs on `main` and the weekly run stop with a config error.
 2. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
 
 If `audit` fails, follow
