@@ -67,6 +67,7 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 | `setup` | Installs Poetry and all dependencies (including dev) into `.venv` |
 | `check-lock` | Verifies `poetry.lock` is consistent with `pyproject.toml` |
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy` |
+| `secrets-scan` | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
 | `package` | Builds the wheel, installs it without dev dependencies and imports every module |
 | `test` | Runs the test suite via `pytest` |
 
