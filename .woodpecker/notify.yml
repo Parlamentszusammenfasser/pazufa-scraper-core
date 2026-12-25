@@ -1,12 +1,14 @@
 # Posts to Mattermost if checks.yml or test.yml failed on main or in the weekly
 # run. Not for pull requests: their author sees the failed check, and any PR that
 # edits this file could read the webhook URL.
+# Always starts and looks up the results itself: with `status: [failure]` alone,
+# Woodpecker skips the workflow unless every dependency failed.
 when:
   - event: push
     branch: main
-    status: [failure]
+    status: [success, failure]
   - event: cron
-    status: [failure]
+    status: [success, failure]
 
 depends_on: [checks, test]
 
@@ -20,8 +22,6 @@ steps:
   - name: mattermost
     # Pinned by digest, same image as in checks.yml.
     image: python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-    when:
-      - status: [failure]
     environment:
       # Setup: SETUP.md, "Weekly run".
       MATTERMOST_WEBHOOK:
@@ -31,6 +31,12 @@ steps:
         python -c "
         import json, os, urllib.request
         env = os.environ
+        api = f'{env[\"CI_SYSTEM_URL\"]}/api/repos/{env[\"CI_REPO_ID\"]}/pipelines/{env[\"CI_PIPELINE_NUMBER\"]}'
+        workflows = json.load(urllib.request.urlopen(api, timeout=30))['workflows']
+        states = [(w['name'], w['state']) for w in workflows if w['name'] != 'notify']
+        print(states)
+        if all(state == 'success' for _, state in states):
+            raise SystemExit
         run = 'Weekly run' if env['CI_PIPELINE_EVENT'] == 'cron' else 'CI on main'
         text = f':rotating_light: {run} failed for {env[\"CI_REPO\"]}: {env[\"CI_PIPELINE_URL\"]}'
         urllib.request.urlopen(urllib.request.Request(
