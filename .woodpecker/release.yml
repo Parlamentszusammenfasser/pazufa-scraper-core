@@ -36,7 +36,7 @@ steps:
       - event: manual
     environment:
       RELEASE_SSH_KEY:
-        from_secret: release_ssh_key
+        from_secret: release_ssh_key  # pragma: allowlist secret
     commands:
       - |
         if [ "${CI_COMMIT_BRANCH}" != "main" ]; then
@@ -158,7 +158,7 @@ steps:
       TWINE_USERNAME: __token__
       PIP_ONLY_BINARY: ":all:"
       TESTPYPI_TOKEN:
-        from_secret: testpypi_token
+        from_secret: testpypi_token  # pragma: allowlist secret
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - TWINE_PASSWORD=$TESTPYPI_TOKEN twine upload dist/*
@@ -172,7 +172,7 @@ steps:
       TWINE_USERNAME: __token__
       PIP_ONLY_BINARY: ":all:"
       PYPI_TOKEN:
-        from_secret: pypi_token
+        from_secret: pypi_token  # pragma: allowlist secret
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - TWINE_PASSWORD=$PYPI_TOKEN twine upload dist/*

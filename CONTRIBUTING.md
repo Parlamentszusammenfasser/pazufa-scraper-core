@@ -131,7 +131,7 @@ One-time setup by a repo admin:
 1. Create a key pair: `ssh-keygen -t ed25519 -N "" -C "pazufa-scraper-core release" -f release_key`.
 2. Codeberg → Settings → Deploy keys: add `release_key.pub` with write access.
 3. Codeberg → Settings → Branches → protection of `main`: allow deploy keys with write access to push.
-4. Woodpecker → Settings → Secrets: `release_ssh_key` = the content of `release_key`, limited to the `manual` event.
+4. Woodpecker → Settings → Secrets: `release_ssh_key` = the content of `release_key`, limited to the `manual` event. <!-- pragma: allowlist secret -->
    `pypi_token` and `testpypi_token` stay limited to the `tag` event.
 5. Delete both key files.
 
