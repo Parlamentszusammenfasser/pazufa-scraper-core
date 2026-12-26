@@ -6,16 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Added
-- **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).
-
 ### Changed
 - **`make check`** checking is now more robust in that all checks are run even if one of them fails. Also instead of the raw output of the checks a summary is provided in the end.
-- **The connector logs the original provider error as a warning,** no longer only at debug level (#171).
+- **`make check` shows its live progress and colors on more Windows terminals:** it now also asks the console whether it understands ANSI codes, not only the environment variables.
 
-### Fixed
-- **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172).
-- **`{{`, `{%` and `{#` in a document reach the model unchanged.** With a `validation_context`, e.g. in `extract_relevant_section`, they failed with "provider request failed" or changed the prompt (#171).
+
+
 
 ## [0.3.7] - 21.12.2026
 ### Added

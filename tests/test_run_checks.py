@@ -56,6 +56,12 @@ ANSI = re.compile(r"\033\[[0-9;]*m")
 
 
 @pytest.fixture(autouse=True)
+def legacy_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the results independent of the console that runs the tests."""
+    monkeypatch.setattr("tools.run_checks._windows_console_has_vt", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def _no_color_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the color decision independent of the environment of the test run."""
     monkeypatch.delenv("NO_COLOR", raising=False)
@@ -611,6 +617,17 @@ _BOARD_DEFAULTS = {
 def test_use_board(mode: str, overrides: dict[str, object], expected: bool) -> None:
     kwargs = {**_BOARD_DEFAULTS, **overrides}
     assert use_board(mode, **kwargs) is expected  # type: ignore[arg-type]
+
+
+def test_windows_console_with_vt_needs_no_environment_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("tools.run_checks._windows_console_has_vt", lambda: True)
+    kwargs = {**_BOARD_DEFAULTS, "windows": True}
+
+    assert use_board("auto", **kwargs) is True  # type: ignore[arg-type]
+    assert use_color("auto", isatty=True, environ={}, windows=True) is True
+    assert use_color("auto", isatty=False, environ={}, windows=True) is False
 
 
 def test_format_warnings_shows_one_block_per_step() -> None:

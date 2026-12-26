@@ -39,6 +39,8 @@ from pathlib import Path
 from shutil import get_terminal_size, which
 from typing import Final, Optional, TextIO
 
+from rich.console import Console
+
 # CONSTANTS
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
@@ -419,7 +421,8 @@ STATUS_STYLES: Final = {
     Status.FAILED: "red",
     Status.SKIPPED: "dim",
 }
-# Environment variables that tell a Windows terminal understands ANSI codes.
+# Environment variables that tell a Windows terminal understands ANSI codes, for
+# terminals that do not switch on the VT mode of the console (ANSICON).
 WINDOWS_ANSI_HINTS: Final = ("WT_SESSION", "TERM", "TERM_PROGRAM", "ANSICON")
 
 
@@ -431,13 +434,20 @@ def paint(text: str, style: str, *, color: bool) -> str:
     return f"{STYLES[style]}{text}{RESET}" if color else text
 
 
+def _windows_console_has_vt() -> bool:
+    """Ask Windows whether the console of stdout interprets ANSI codes."""
+    return not Console().legacy_windows
+
+
 def _terminal_supports_ansi(
     isatty: bool, environ: Mapping[str, str], windows: bool
 ) -> bool:
     """Tell whether the output is a terminal that understands ANSI codes."""
     if not isatty or environ.get("TERM") == "dumb":
         return False
-    return not windows or any(hint in environ for hint in WINDOWS_ANSI_HINTS)
+    if not windows or any(hint in environ for hint in WINDOWS_ANSI_HINTS):
+        return True
+    return _windows_console_has_vt()
 
 
 def use_color(
