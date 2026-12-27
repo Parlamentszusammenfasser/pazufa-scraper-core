@@ -1,5 +1,5 @@
-# Posts to Mattermost if checks.yml or test.yml failed on main or in the weekly
-# run. Not for pull requests: their author sees the failed check, and any PR that
+# Posts to Mattermost if another workflow failed on main or in the weekly run.
+# Not for pull requests: their author sees the failed check, and any PR that
 # edits this file could read the webhook URL.
 # Always starts and looks up the results itself: with `status: [failure]` alone,
 # Woodpecker skips the workflow unless every dependency failed.
@@ -10,7 +10,11 @@ when:
   - event: cron
     status: [success, failure]
 
-depends_on: [checks, test]
+depends_on:
+  - checks
+  - test
+  - name: renovate
+    optional: true # only part of the weekly run
 
 # Route this workflow to the generic PaZuFa agents.
 labels:

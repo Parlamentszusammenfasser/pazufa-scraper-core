@@ -163,12 +163,20 @@ pull requests, pushes to `main`, tags, manual runs, and once a week.
 **Weekly run** (cron) — the steps above, plus `newest-dependencies`: the tests against the newest releases that
 `pyproject.toml` allows (at least 7 days old) instead of those in `poetry.lock`.
 
+It also starts [Renovate](https://docs.renovatebot.com/) (`renovate.yml`), which opens PRs for dependency updates:
+`poetry.lock`, `tools/ci-requirements.txt`, the CI images, and `pyproject.toml` if a release is outside its range. Only
+releases at least 7 days old; the rules are in `renovate.json5`. Security fixes that can't wait: `make update-deps`.
+
 If a check fails there or on `main`, `notify.yml` posts a link to the run in Mattermost. One-time setup in Woodpecker →
 Settings, by a repo admin:
 
 1. Secrets: `mattermost_webhook` = the URL of an incoming webhook, for the events `push` and `cron` only. <!-- pragma: allowlist secret -->
    Without it, runs on `main` and the weekly run stop with a config error.
-2. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
+2. Secrets: `renovate_token` = access token of the bot account, for the event `cron` only. <!-- pragma: allowlist secret -->
+   The account needs a full name, an email address and write access to this repo; the token needs the scopes
+   `repository` and `issue` (read and write), `user` and `organization` (read). Without it, the weekly run stops with a
+   config error.
+3. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
 
 If `audit` fails, follow
 the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).
