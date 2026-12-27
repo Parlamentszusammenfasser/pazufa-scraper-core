@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,6 +15,8 @@ from litellm.llms.openrouter.chat.transformation import OpenrouterConfig
 from pydantic import BaseModel, Field, ValidationInfo, model_validator
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
     from instructor.core import InstructorRetryException
 
 from pazufa_corelib.llm.llm_connector import (
@@ -19,6 +24,7 @@ from pazufa_corelib.llm.llm_connector import (
     LLMAuthenticationError,
     LLMConnector,
     LLMConnectorError,
+    LLMContextLengthError,
     LLMProviderError,
     LLMQuotaExceededError,
     LLMRateLimitError,
@@ -324,6 +330,174 @@ class TestExtractThroughInstructor:
             )
 
         assert connector.prompt_tokens == retries + 1  # one token per call
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "text",
+        ["a {{ b }} c", "a {% b %} c", "a {# b #} c", "{{{ a", "{% endraw %}{{ x }}"],
+    )
+    async def test_template_syntax_in_the_text_reaches_the_model_unchanged(
+        self, text: str
+    ) -> None:
+        acompletion = AsyncMock(
+            side_effect=[_response(_INVALID, 1, 1), _response(_VALID, 1, 1)]
+        )
+        with patch("litellm.acompletion", acompletion):
+            connector = _make_connector()
+
+        await connector.extract(
+            prompt=text,
+            system_prompt=text,
+            response_model=Keywords,
+            validation_context={"max_line": 3},
+        )
+
+        assert acompletion.call_count == 2  # the re-prompt is not rendered either
+        for call in acompletion.call_args_list:
+            sent = [m["content"] for m in call.kwargs["messages"][:2]]
+            assert sent == [text, text]
+
+
+_QUOTA_BODY = {
+    "error": {
+        "message": "You exceeded your current quota.",
+        "type": "insufficient_quota",
+        "code": "credit_balance_exhausted",
+    }
+}
+_RATE_LIMIT_BODY = {
+    "error": {
+        "message": "Rate limit reached.",
+        "type": "requests",
+        "code": "rate_limit_exceeded",
+    }
+}
+_CONTEXT_BODY_OPENAI = {
+    "error": {
+        "message": "This model's maximum context length is 128000 tokens.",
+        "type": "invalid_request_error",
+        "code": "context_length_exceeded",
+    }
+}
+_CONTEXT_BODY_OPENROUTER = {
+    "error": {
+        "message": "Provider returned error",
+        "code": 400,
+        "metadata": {
+            "raw": json.dumps(
+                {
+                    "message": "Prompt 290679 > 262144 maximum context length",
+                    "type": "invalid_request_prompt_too_long",
+                }
+            ),
+            "provider_name": "Mistral",
+        },
+    }
+}
+_BAD_REQUEST_BODY = {
+    "error": {"message": "Unknown parameter foo", "type": "invalid_request_error"}
+}
+_OPENAI = "openai/gpt-4o-mini"
+_OPENROUTER = "openrouter/mistralai/mistral-medium-3-5"
+
+
+@pytest.fixture
+def provider_answering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Callable[[int, object], None]]:
+    """A local provider, so that litellm itself builds the exceptions."""
+    answer: list[tuple[int, bytes]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            status, body = answer[-1]
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+    monkeypatch.setattr(litellm, "api_base", f"http://127.0.0.1:{server.server_port}")
+    yield lambda status, body: answer.append((status, json.dumps(body).encode()))
+    server.shutdown()
+    server.server_close()
+
+
+class TestProviderErrorsThroughLitellm:
+    """Which connector error a provider's error response ends up as."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("model", "status", "body", "expected", "message"),
+        [
+            (_OPENAI, 429, _QUOTA_BODY, LLMQuotaExceededError, "your current quota"),
+            (_OPENROUTER, 429, _QUOTA_BODY, LLMQuotaExceededError, "current quota"),
+            (_OPENROUTER, 429, _RATE_LIMIT_BODY, LLMRateLimitError, "rate limit"),
+            (_OPENAI, 400, _CONTEXT_BODY_OPENAI, LLMContextLengthError, "128000"),
+            (
+                _OPENROUTER,
+                400,
+                _CONTEXT_BODY_OPENROUTER,
+                LLMContextLengthError,
+                "290679 > 262144",
+            ),
+            (_OPENROUTER, 400, _BAD_REQUEST_BODY, LLMProviderError, "request failed"),
+        ],
+    )
+    async def test_error_type_and_message(
+        self,
+        provider_answering: Callable[[int, object], None],
+        model: str,
+        status: int,
+        body: object,
+        expected: type[LLMProviderError],
+        message: str,
+    ) -> None:
+        provider_answering(status, body)
+        connector = LLMConnector(model=model, api_key="test", max_retries=0)
+
+        with pytest.raises(LLMProviderError, match=message) as exc_info:
+            await connector.extract(prompt="a", response_model=Keywords)
+
+        assert type(exc_info.value) is expected
+
+    @pytest.mark.asyncio
+    async def test_exhausted_quota_is_not_retried(
+        self, provider_answering: Callable[[int, object], None]
+    ) -> None:
+        provider_answering(429, _QUOTA_BODY)
+        connector = LLMConnector(model=_OPENROUTER, api_key="test", max_retries=3)
+
+        with (
+            patch("asyncio.sleep", new_callable=AsyncMock) as sleep,
+            pytest.raises(LLMQuotaExceededError),
+        ):
+            await connector.extract(prompt="a", response_model=Keywords)
+
+        sleep.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_original_error_is_logged_as_a_warning(
+        self,
+        provider_answering: Callable[[int, object], None],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        provider_answering(400, _BAD_REQUEST_BODY)
+        connector = LLMConnector(model=_OPENROUTER, api_key="test", max_retries=0)
+
+        with (
+            caplog.at_level(logging.WARNING, logger="pazufa_corelib.llm.llm_connector"),
+            pytest.raises(LLMProviderError),
+        ):
+            await connector.extract(prompt="a", response_model=Keywords)
+
+        assert "Unknown parameter foo" in caplog.text
 
 
 class TestExtractUsage:
