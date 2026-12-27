@@ -201,11 +201,24 @@ top of `_api_model_generated.py` and
 [_api_model_hardening.py](pazufa_corelib/_api_model_hardening.py), so edit it
 directly and keep the diff against the generated module readable.
 
+`_api_model_generated.py` is only a reference: nothing imports it. After a spec
+bump, its diff shows what to carry over into `api_model.py`. To keep that diff
+small, the `reference` profile of `tool.datamodel-codegen` in
+[pyproject.toml](pyproject.toml) makes the generator use the names, base class
+and types of `api_model.py`:
+
+- `model-name-map` maps spec names to ours. Add an entry when you rename a model.
+- [tools/codegen_type_names.py](tools/codegen_type_names.py) replaces `AnyUrl`
+  with `AnyHttpUrl` and `AwareDatetime` with `TzDatetime`.
+
+Real differences stay visible on purpose, e.g. `Station.schlagworte` and
+`bw-einsatz`, which the spec still lists.
+
 The generators read from **different sources**, which is easy to trip over:
 
 | Target                    | Generator               | Source                                                                              |
 |---------------------------|-------------------------|-------------------------------------------------------------------------------------|
-| `_api_model_generated.py` | `datamodel-codegen`     | the vendored [openapi.yaml](openapi.yaml), `tool.datamodel-codegen.input`           |
+| `_api_model_generated.py` | `datamodel-codegen`     | the vendored [openapi.yaml](openapi.yaml), `input` in the `reference` profile           |
 | `api_model_working.py`    | `datamodel-codegen`     | the handcrafted [api_model.py](pazufa_corelib/api_model.py)                         |
 | `api_client/`             | `openapi-python-client` | the vendored [openapi.yaml](openapi.yaml)                                           |
 
@@ -240,19 +253,24 @@ The mirror stays as close to the handcrafted models as generation allows:
 - **Enums are imported, not copied** — `WorkingDokument.typ` and `Dokument.typ`
   hold the very same `Doktyp` members.
 - **The hardening base is inherited** — the models subclass `PaZuFaBaseModel`,
-  so blank strings still become `None` and strings are still stripped.
+  so blank strings still become `None`, strings are still stripped, and
+  assignments are validated.
   `str_min_length=1` cannot bite here because every field is optional.
 - **Custom scalars are restored** — `TzDatetime` and `AnyHttpUrl` do not survive
   a JSON Schema roundtrip, so `tools/generate_working_models.py` reads the
   source annotations and re-applies them per field. This only happens when the
   custom type is the *whole* field type: `list[AnyHttpUrl]`
   (`Station.additional_links`, `Vorgang.links`) and the `Sha256Hex` arm of
-  `HashWrapper.root` stay weakened, because an override replaces the entire
+  `DokumentHashes` stay weakened, because an override replaces the entire
   annotation and would silently drop the `list[...]`.
 - **Class docstrings carry over** from the source models.
+- **`type` aliases stay aliases** — `DokumentHashes`, `Zusammenfassung` and
+  `DokumentOrApiId` are `type` statements, not `RootModel`s. Document them with
+  `Annotated[..., Field(description=...)]`: pydantic ignores a docstring below a
+  `type` statement, so it would be missing here.
 
 What is deliberately dropped: required fields, value constraints, and the
-`@model_validator` hooks. `api_model` remains the only place that decides
+rules spanning several fields. `api_model` remains the only place that decides
 whether an object is valid.
 
 The file is checked in (not a CI artifact) so downstream users get it from the

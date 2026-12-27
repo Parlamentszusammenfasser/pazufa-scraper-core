@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.0 (unreleased)]
+
+### Changed
+- **BREAKING: three root models are now type aliases, and two have new names.** `HashWrapper` is `DokumentHashes`, `ZusammenfassungWrapper` is `Zusammenfassung`, `DokumentOrApiId` keeps its name. The same goes for their `Working…` counterparts in `api_model_working`. The JSON the models read and write stays the same. To migrate:
+  - Drop `.root`: `dokument.hash.root` becomes `dokument.hash`, `station.dokumente[0].root` becomes `station.dokumente[0]`.
+  - Pass the value itself instead of wrapping it: `hash=digest`, not `hash=HashWrapper(digest)`.
+  - Check for the actual type: `isinstance(x, Dokument)`, not `isinstance(x, DokumentOrApiId)`.
+  - To validate a value on its own, use `TypeAdapter(DokumentHashes).validate_python(value)` instead of `HashWrapper.model_validate(value)`.
+- **BREAKING: assignments are validated**, in `api_model` and `api_model_working`. `dokument.titel = ""` now raises a `ValidationError` and leaves the object unchanged; naive dates become UTC and blank strings `None`, as in the constructor. What to watch out for:
+  - Set `typ` before `meinung`, and clear `meinung` before switching to a `typ` that does not allow it.
+  - Assigning a list stores a copy. `draft.autoren = autoren; autoren.append(...)` no longer changes `draft`; fill the list first, or append to `draft.autoren`.
+  - `Working…` models only take `Working…` objects: assign `WorkingGremium(...)`, not `Gremium(...)`. The constructor already required this.
+  - Not validated: changing a list in place (`dokument.autoren.append(...)`) and `model_copy(update=...)`.
+- **Whitespace around a bare `Dokument.hash` digest is stripped**, as in every other string field. It used to be rejected.
+
+### Removed
+- **BREAKING: `api_model.Station.schlagworte`.** Use `Vorgang.schlagworte`. Careful: like any unknown field, `schlagworte` in the data of a Station is ignored without an error, so move the values before you upgrade.
+- **BREAKING: `Vorgangstyp.bw_einsatz`.** Use `bu_antrag_bweinsatz`. The backend no longer accepts the old value and has migrated its data. `validate_for_upload` no longer checks for it, because the model already rejects it.
+- **BREAKING: the old names `Scope`, `TouchedByItem` and `Lobbyregeintrag`,** deprecated since 0.2.0. Use `ApiKeyScope`, `TouchedByEntry` and `Lobbyregistereintrag`.
+
 ## [Unreleased]
 
 ### Added

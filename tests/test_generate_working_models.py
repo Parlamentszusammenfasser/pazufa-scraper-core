@@ -25,12 +25,11 @@ def test_enum_overrides_only_cover_referenced_enums() -> None:
         assert unused not in overrides
 
 
-def test_source_models_skip_parametrised_root_model_bases() -> None:
-    """``RootModel[...]`` bases would come out as duplicate working models."""
+def test_type_aliases_reach_the_schema() -> None:
+    """Aliases are not models, so they only get there through the fields using them."""
     names = [model.__name__ for model in _module._source_models()]
+    defs = _module._build_schema()["$defs"]
 
-    assert "HashWrapper" in names
-    assert not [name for name in names if name.startswith("RootModel[")]
-    assert not [
-        name for name in _module._build_schema()["$defs"] if "RootModel" in name
-    ]
+    for alias in ("DokumentHashes", "Zusammenfassung", "DokumentOrApiId"):
+        assert alias not in names
+        assert alias in defs

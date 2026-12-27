@@ -7,18 +7,20 @@ from enum import IntEnum, StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AnyUrl, AwareDatetime, BaseModel, Field, RootModel
+from pydantic import AnyHttpUrl, Field
+
+from pazufa_corelib._api_model_hardening import PaZuFaBaseModel, TzDatetime
 
 
-class APIScope(StrEnum):
+class ApiKeyScope(StrEnum):
     keyadder = "keyadder"
     admin = "admin"
     collector = "collector"
 
 
-class Autor(BaseModel):
+class Autor(PaZuFaBaseModel):
     fachgebiet: str | None = None
-    lobbyregister: AnyUrl | None = None
+    lobbyregister: AnyHttpUrl | None = None
     organisation: str
     person: str | None = None
 
@@ -65,7 +67,7 @@ class HashStrategy(StrEnum):
     sha1_bytes = "sha1+bytes"
 
 
-class KeytagListing(BaseModel):
+class KeytagListing(PaZuFaBaseModel):
     dokumente: list[str] | None = None
     sitzungen: list[str] | None = None
     stationen: list[str] | None = None
@@ -77,7 +79,7 @@ class ListOrder(StrEnum):
     desc = "desc"
 
 
-class Lobbyregistereintrag(BaseModel):
+class Lobbyregistereintrag(PaZuFaBaseModel):
     betroffene_drucksachen: Annotated[
         list[str],
         Field(
@@ -94,7 +96,7 @@ class Lobbyregistereintrag(BaseModel):
             description="Internal ID within the register, necessary to build a url for it"
         ),
     ]
-    link: Annotated[AnyUrl, Field(description="direct link to the entry")]
+    link: Annotated[AnyHttpUrl, Field(description="direct link to the entry")]
     organisation: Autor
 
 
@@ -128,14 +130,14 @@ class Parlament(StrEnum):
     ST = "ST"
 
 
-class Value(BaseModel):
+class Value(PaZuFaBaseModel):
     fachgebiet: str | None = None
-    lobbyregister: AnyUrl | None = None
+    lobbyregister: AnyHttpUrl | None = None
     organisation: str
     person: str | None = None
 
 
-class ReplacementPutRequestInnerAutor(BaseModel):
+class ReplacementPutRequestInnerAutor(PaZuFaBaseModel):
     replaced_by: Annotated[
         int,
         Field(
@@ -146,8 +148,8 @@ class ReplacementPutRequestInnerAutor(BaseModel):
     values: list[Value]
 
 
-class Value1(BaseModel):
-    link: AnyUrl | None = None
+class Value1(PaZuFaBaseModel):
+    link: AnyHttpUrl | None = None
     name: Annotated[
         str,
         Field(
@@ -158,7 +160,7 @@ class Value1(BaseModel):
     wahlperiode: Annotated[int, Field(ge=0)]
 
 
-class ReplacementPutRequestInnerGremium(BaseModel):
+class ReplacementPutRequestInnerGremium(PaZuFaBaseModel):
     replaced_by: Annotated[
         int,
         Field(
@@ -169,7 +171,7 @@ class ReplacementPutRequestInnerGremium(BaseModel):
     values: list[Value1]
 
 
-class ReplacementPutRequestInnerString(BaseModel):
+class ReplacementPutRequestInnerString(PaZuFaBaseModel):
     replaced_by: Annotated[
         int,
         Field(
@@ -180,20 +182,20 @@ class ReplacementPutRequestInnerString(BaseModel):
     values: list[str]
 
 
-class Object(BaseModel):
+class Object(PaZuFaBaseModel):
     fachgebiet: str | None = None
-    lobbyregister: AnyUrl | None = None
+    lobbyregister: AnyHttpUrl | None = None
     organisation: str
     person: str | None = None
 
 
-class ReplacementPutRequestAutor(BaseModel):
+class AutorenPutRequest(PaZuFaBaseModel):
     objects: list[Object]
     replacing: list[ReplacementPutRequestInnerAutor] | None = None
 
 
-class Object1(BaseModel):
-    link: AnyUrl | None = None
+class Object1(PaZuFaBaseModel):
+    link: AnyHttpUrl | None = None
     name: Annotated[
         str,
         Field(
@@ -204,12 +206,12 @@ class Object1(BaseModel):
     wahlperiode: Annotated[int, Field(ge=0)]
 
 
-class ReplacementPutRequestGremium(BaseModel):
+class GremienPutRequest(PaZuFaBaseModel):
     objects: list[Object1]
     replacing: list[ReplacementPutRequestInnerGremium] | None = None
 
 
-class ReplacementPutRequestString(BaseModel):
+class EnumerationPutRequest(PaZuFaBaseModel):
     objects: list[str]
     replacing: list[ReplacementPutRequestInnerString] | None = None
 
@@ -442,7 +444,7 @@ class Stationstyp(StrEnum):
     sonstig = "sonstig"
 
 
-class TouchedByInner(BaseModel):
+class TouchedByEntry(PaZuFaBaseModel):
     key: Annotated[
         str | None, Field(description="Key hash of the scraper that touched the object")
     ] = None
@@ -451,7 +453,7 @@ class TouchedByInner(BaseModel):
     ] = None
 
 
-class VgIdent(BaseModel):
+class VgIdent(PaZuFaBaseModel):
     id: str
     typ: str
 
@@ -477,7 +479,7 @@ class Vorgangstyp(StrEnum):
     sonstig = "sonstig"
 
 
-class Zusammenfassungstupel(BaseModel):
+class Zusammenfassungstupel(PaZuFaBaseModel):
     inhalt: Annotated[
         str | None,
         Field(
@@ -496,9 +498,9 @@ class Zusammenfassungstupel(BaseModel):
     ] = None
 
 
-class APIKeyCreate(BaseModel):
+class CreateApiKey(PaZuFaBaseModel):
     expires_at: Annotated[
-        AwareDatetime | None, Field(description="The expiration date of the API Key")
+        TzDatetime | None, Field(description="The expiration date of the API Key")
     ] = None
     keytag_prefix: Annotated[
         str | None,
@@ -507,14 +509,14 @@ class APIKeyCreate(BaseModel):
         ),
     ] = None
     scope: Annotated[
-        APIScope,
+        ApiKeyScope,
         Field(
             description="Note: inline enums are not fully supported by openapi-generator"
         ),
     ]
 
 
-class DokumentHash(BaseModel):
+class DokumentHash(PaZuFaBaseModel):
     mime: Annotated[
         Mime,
         Field(
@@ -535,8 +537,8 @@ class DokumentHash(BaseModel):
     ]
 
 
-class Gremium(BaseModel):
-    link: AnyUrl | None = None
+class Gremium(PaZuFaBaseModel):
+    link: AnyHttpUrl | None = None
     name: Annotated[
         str,
         Field(
@@ -547,15 +549,13 @@ class Gremium(BaseModel):
     wahlperiode: Annotated[int, Field(ge=0)]
 
 
-class HashWrapper(RootModel[str | list[DokumentHash]]):
-    root: str | list[DokumentHash]
+type DokumentHashes = str | list[DokumentHash]
 
 
-class ZusammenfassungWrapper(RootModel[str | list[Zusammenfassungstupel]]):
-    root: str | list[Zusammenfassungstupel]
+type Zusammenfassung = str | list[Zusammenfassungstupel]
 
 
-class Dokument(BaseModel):
+class Dokument(PaZuFaBaseModel):
     api_id: Annotated[
         UUID | None,
         Field(
@@ -570,7 +570,7 @@ class Dokument(BaseModel):
     ]
     drucksnr: str | None = None
     hash: Annotated[
-        HashWrapper,
+        DokumentHashes,
         Field(
             description="corresponds to sha256+bytes, here for backwards compatibility"
         ),
@@ -579,7 +579,7 @@ class Dokument(BaseModel):
         str | None,
         Field(description="Brief, Summarized, layman-readable title of the document"),
     ] = None
-    link: AnyUrl
+    link: AnyHttpUrl
     meinung: Annotated[
         int | None,
         Field(
@@ -600,7 +600,7 @@ class Dokument(BaseModel):
     ] = None
     titel: Annotated[str, Field(description="Official Title of the Document")]
     touched_by: Annotated[
-        list[TouchedByInner] | None,
+        list[TouchedByEntry] | None,
         Field(
             description="list of scraper uuids / key database ids that have touched this object"
         ),
@@ -613,33 +613,32 @@ class Dokument(BaseModel):
         str | None, Field(description="Preamble, synopsys or statement of intent")
     ] = None
     zp_erstellt: Annotated[
-        AwareDatetime | None,
+        TzDatetime | None,
         Field(
             description="Protocol of the session on 7.3., *created on 8.3.* modified on 9.3."
         ),
     ] = None
     zp_modifiziert: Annotated[
-        AwareDatetime | None,
+        TzDatetime | None,
         Field(
             description="Protocol of the session on 7.3., created on 8.3. *modified on 9.3*."
         ),
     ] = None
     zp_referenz: Annotated[
-        AwareDatetime | None,
+        TzDatetime | None,
         Field(
             description="Protocol of the *session on 7.3.*, created on 8.3. modified on 9.3."
         ),
     ] = None
-    zusammenfassung: ZusammenfassungWrapper | None = None
+    zusammenfassung: Zusammenfassung | None = None
 
 
-class DokumentOrApiId(RootModel[Dokument | UUID]):
-    root: Dokument | UUID
+type DokumentOrApiId = Dokument | UUID
 
 
-class Station(BaseModel):
+class Station(PaZuFaBaseModel):
     additional_links: Annotated[
-        list[AnyUrl] | None,
+        list[AnyHttpUrl] | None,
         Field(
             description="Further links to interesting infos for this station",
             examples=["https://example.com/video/of/plenary/session"],
@@ -665,7 +664,7 @@ class Station(BaseModel):
         ),
     ] = None
     link: Annotated[
-        AnyUrl | None,
+        AnyHttpUrl | None,
         Field(
             description="Link to a web page describing this station in more detail, NOT to a pdf document"
         ),
@@ -694,27 +693,27 @@ class Station(BaseModel):
         ),
     ] = None
     touched_by: Annotated[
-        list[TouchedByInner] | None,
+        list[TouchedByEntry] | None,
         Field(
             description="list of scraper uuids / key database ids that have touched this object"
         ),
     ] = None
     typ: Stationstyp
     zp_modifiziert: Annotated[
-        AwareDatetime | None,
+        TzDatetime | None,
         Field(
             description="Date of the last relevant action within this station. i.e.: last session of a committee"
         ),
     ] = None
     zp_start: Annotated[
-        AwareDatetime | None,
+        TzDatetime | None,
         Field(
             description="Date of the first action within this station. i.e.: First session of a committee"
         ),
     ] = None
 
 
-class Top(BaseModel):
+class Top(PaZuFaBaseModel):
     dokumente: Annotated[
         list[DokumentOrApiId] | None,
         Field(description="documents handled in this agenda item"),
@@ -729,7 +728,7 @@ class Top(BaseModel):
     ] = None
 
 
-class Vorgang(BaseModel):
+class Vorgang(PaZuFaBaseModel):
     api_id: Annotated[
         UUID,
         Field(
@@ -752,7 +751,7 @@ class Vorgang(BaseModel):
         ),
     ] = None
     links: Annotated[
-        list[AnyUrl] | None,
+        list[AnyHttpUrl] | None,
         Field(
             description="Links that are associated with the Full Vorgang\nontrack(refactor)"
         ),
@@ -782,7 +781,7 @@ class Vorgang(BaseModel):
         str, Field(description="Official Title of this Proceeding\nontrack(-)")
     ]
     touched_by: Annotated[
-        list[TouchedByInner] | None,
+        list[TouchedByEntry] | None,
         Field(
             description="list of scraper uuids / key database ids that have touched this object\nontrack(meta)"
         ),
@@ -807,7 +806,7 @@ class Vorgang(BaseModel):
     ] = None
 
 
-class Sitzung(BaseModel):
+class Sitzung(PaZuFaBaseModel):
     api_id: Annotated[
         UUID | None,
         Field(
@@ -825,14 +824,14 @@ class Sitzung(BaseModel):
         ),
     ] = None
     gremium: Gremium
-    link: AnyUrl | None = None
+    link: AnyHttpUrl | None = None
     nummer: Annotated[int, Field(ge=0)]
     public: bool
-    termin: AwareDatetime | None = None
+    termin: TzDatetime | None = None
     titel: Annotated[str | None, Field(description="Title if applicable")] = None
     tops: list[Top]
     touched_by: Annotated[
-        list[TouchedByInner] | None,
+        list[TouchedByEntry] | None,
         Field(
             description="list of scraper uuids / key database ids that have touched this object"
         ),

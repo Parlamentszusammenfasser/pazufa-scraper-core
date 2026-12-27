@@ -32,10 +32,11 @@ from pazufa_corelib.api_model import (
     Doktyp,
     Dokument,
     DokumentHash,
+    DokumentHashes,
     HashStrategy,
-    HashWrapper,
     Mime,
 )
+from pazufa_corelib.api_model_working import WorkingDokument
 
 HARDENING_LOGGER = "pazufa_corelib._api_model_hardening"
 
@@ -222,6 +223,28 @@ class TestMeinungScopeOnDokument:
         doc = Dokument(**self._kwargs(sha256_digest, typ=Doktyp.entwurf))
         assert doc.meinung is None
 
+    def test_rejected_assignment_leaves_the_object_unchanged(
+        self, sha256_digest: str
+    ) -> None:
+        """An ``after`` model validator would raise, but keep the bad value."""
+        entwurf = Dokument(**self._kwargs(sha256_digest, typ=Doktyp.entwurf))
+        with pytest.raises(ValidationError, match="only meaningful"):
+            entwurf.meinung = 4
+        assert entwurf.meinung is None
+
+        stellungnahme = Dokument(**self._kwargs(sha256_digest, meinung=4))
+        with pytest.raises(ValidationError, match="only meaningful"):
+            stellungnahme.typ = Doktyp.entwurf
+        assert stellungnahme.typ is Doktyp.stellungnahme
+
+    def test_typ_and_meinung_can_be_assigned_in_order(self, sha256_digest: str) -> None:
+        doc = Dokument(**self._kwargs(sha256_digest, typ=Doktyp.entwurf))
+        doc.typ = Doktyp.stellungnahme
+        doc.meinung = 4
+        doc.meinung = None
+        doc.typ = Doktyp.entwurf
+        assert (doc.typ, doc.meinung) == (Doktyp.entwurf, None)
+
 
 # =====================================================================
 # Sha256Hex
@@ -282,9 +305,10 @@ class TestSha256Hex:
         assert "'abc'" in message
 
     def test_digest_on_dokument_is_normalised(self, sha256_digest: str) -> None:
+        """Lowercased, and stripped by the config of the enclosing model."""
         doc = Dokument(
             autoren=[Autor(organisation="SPD")],
-            hash=sha256_digest.upper(),
+            hash=f" {sha256_digest.upper()} ",
             link="https://example.org/doc.pdf",
             titel="Ein Titel",
             volltext="Ein Volltext",
@@ -292,7 +316,7 @@ class TestSha256Hex:
             zp_modifiziert=datetime(2024, 3, 9, tzinfo=UTC),
             zp_referenz=datetime(2024, 3, 7, tzinfo=UTC),
         )
-        assert doc.hash.root == sha256_digest
+        assert doc.hash == sha256_digest
 
 
 class TestSha1Hex:
@@ -438,19 +462,38 @@ class TestHashCombinationOnDokumentHash:
         )
         assert entry.value == sha256_digest
 
+    def test_assignments_are_checked(self, sha256_digest: str) -> None:
+        entry = DokumentHash(
+            mime=Mime.application_pdf,
+            strategy=HashStrategy.sha256_bytes,
+            value=sha256_digest,
+        )
+        before = entry.model_copy()
+        for field, value in (
+            ("mime", Mime.text_plain),
+            ("strategy", HashStrategy.sha1_bytes),
+            ("value", "abc"),
+        ):
+            with pytest.raises(ValidationError):
+                setattr(entry, field, value)
+        assert entry == before
 
-class TestHashWrapper:
+        entry.value = sha256_digest.upper()
+        assert entry.value == sha256_digest
+
+
+class TestDokumentHashes:
     """The legacy bare-string form is a sha256 digest, not a free string."""
 
     @staticmethod
-    def _validate(value: Any) -> HashWrapper:
-        return HashWrapper.model_validate(value)
+    def _validate(value: Any) -> Any:
+        return TypeAdapter(DokumentHashes).validate_python(value)
 
     def test_bare_digest_accepted(self, sha256_digest: str) -> None:
-        assert self._validate(sha256_digest).root == sha256_digest
+        assert self._validate(sha256_digest) == sha256_digest
 
     def test_bare_digest_normalised(self, sha256_digest: str) -> None:
-        assert self._validate(sha256_digest.upper()).root == sha256_digest
+        assert self._validate(sha256_digest.upper()) == sha256_digest
 
     def test_bare_non_digest_rejected(self) -> None:
         with pytest.raises(ValidationError):
@@ -462,7 +505,7 @@ class TestHashWrapper:
             self._validate(hashlib.sha1(b"pazufa").hexdigest())  # noqa: S324
 
     def test_list_form_accepted(self, sha256_digest: str) -> None:
-        wrapper = self._validate(
+        hashes = self._validate(
             [
                 {
                     "mime": "application/pdf",
@@ -471,8 +514,8 @@ class TestHashWrapper:
                 }
             ]
         )
-        assert isinstance(wrapper.root, list)
-        assert wrapper.root[0].value == sha256_digest
+        assert isinstance(hashes, list)
+        assert hashes[0].value == sha256_digest
 
     def test_illegal_combination_in_list_rejected(self, sha256_digest: str) -> None:
         with pytest.raises(ValidationError):
@@ -616,6 +659,30 @@ class TestBlankStringHandling:
         """Blank extras hit the validator with a field name of their own."""
         m = _Model(req="x", unknown="   ")  # ty: ignore[pydantic-discarded-extra-argument]
         assert not hasattr(m, "unknown")
+
+
+# =====================================================================
+# PaZuFaBaseModel — assignment
+# =====================================================================
+
+
+class TestValidateAssignment:
+    def test_field_rules_apply(self) -> None:
+        autor = Autor(organisation="SPD", person="A")
+        with pytest.raises(ValidationError):
+            autor.organisation = ""
+        assert autor.organisation == "SPD"
+
+        autor.person = "  "
+        assert autor.person is None
+
+    def test_working_models_validate_assignments(self) -> None:
+        draft = WorkingDokument()
+        draft.zp_erstellt = datetime(2024, 3, 9)  # noqa: DTZ001  # naive on purpose
+        assert draft.zp_erstellt == datetime(2024, 3, 9, tzinfo=UTC)
+        with pytest.raises(ValidationError):
+            draft.typ = "kein-doktyp"  # type: ignore[assignment]
+        assert draft.typ is None
 
 
 # =====================================================================

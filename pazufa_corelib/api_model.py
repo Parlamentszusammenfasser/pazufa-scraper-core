@@ -5,12 +5,11 @@ Based on automatic generation and augmented with handcrafted additions.
 
 from __future__ import annotations
 
-import warnings
 from enum import IntEnum, StrEnum
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import AnyHttpUrl, ConfigDict, Field, RootModel, model_validator
+from pydantic import AnyHttpUrl, Field, ValidationInfo, field_validator
 
 from pazufa_corelib._api_model_hardening import (
     PaZuFaBaseModel,
@@ -559,7 +558,6 @@ class Vorgangstyp(StrEnum):
     gg_land_volk = "gg-land-volk"
     gg_land_parl_staatsvertrag = "gg-land-parl-staatsvertrag"
     gg_land_parl_nachtragshaushalt = "gg-land-parl-nachtragshaushalt"
-    bw_einsatz = "bw-einsatz"
     sonstig = "sonstig"
 
 
@@ -615,17 +613,27 @@ class DokumentHash(PaZuFaBaseModel):
         ),
     ]
 
-    @model_validator(mode="after")
-    def _check_hash_combination(self) -> DokumentHash:
+    @field_validator("mime", "strategy", "value")
+    @classmethod
+    def _check_hash_combination(cls, value: Any, info: ValidationInfo) -> Any:
         """Reject mime/strategy/digest combinations the specification excludes.
 
         The rule and its table live in `_api_model_hardening` — the strategy
         decides both the legal mimes and the digest length, which no per-field
         annotation can express. Only the hook belongs here. The digest is
         lowercased on the way through.
+
+        A field validator, so that a rejected assignment leaves the object
+        unchanged (see `PaZuFaBaseModel`). On creation the rule runs once, on
+        the last of the three fields; on assignment, on the assigned one.
         """
-        self.value = check_hash_combination(self.strategy, self.mime, self.value)
-        return self
+        fields = info.data | {info.field_name or "": value}
+        if not {"mime", "strategy", "value"} <= fields.keys():
+            return value
+        digest = check_hash_combination(
+            fields["strategy"], fields["mime"], fields["value"]
+        )
+        return digest if info.field_name == "value" else value
 
 
 class Gremium(PaZuFaBaseModel):
@@ -646,28 +654,27 @@ class Gremium(PaZuFaBaseModel):
     wahlperiode: Annotated[int, Field(ge=0)]
 
 
-class HashWrapper(RootModel[Sha256Hex | list[DokumentHash]]):
-    """Either the legacy bare digest or the explicit list of typed hashes.
+# `DokumentHashes` and `Zusammenfassung` are called `HashWrapper` and
+# `ZusammenfassungWrapper` in the spec.
+#
+# The three aliases below carry their documentation as a `Field` description:
+# pydantic does not pick up a docstring below a `type` statement, so it would be
+# missing from the JSON Schema and thus from `api_model_working.py`.
 
-    The bare string form is the backwards-compatible spelling of
-    ``sha256+bytes`` (see the ``hash`` field of `Dokument`), so it is validated
-    as a sha256 digest rather than as a free string — the generated mirror types
-    it as a plain ``str`` and would let a truncated or sha1 digest through.
-    """
+type DokumentHashes = Annotated[
+    Sha256Hex | list[DokumentHash],
+    Field(
+        description="Either the legacy bare digest or the explicit list of typed hashes.\n\nThe bare string form is the backwards-compatible spelling of\n``sha256+bytes`` (see the ``hash`` field of `Dokument`), so it is validated\nas a sha256 digest rather than as a free string — the generated mirror types\nit as a plain ``str`` and would let a truncated or sha1 digest through."
+    ),
+]
 
-    root: Sha256Hex | list[DokumentHash]
 
-
-class ZusammenfassungWrapper(RootModel[str | list[Zusammenfassungstupel]]):
-    """A Zusammenfassung as either plain text or a list of typed parts.
-
-    The bare string is a single unstructured Zusammenfassung; the list form
-    carries the structured, per-part variant (see `Zusammenfassungstupel`).
-    """
-
-    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
-
-    root: str | list[Zusammenfassungstupel]
+type Zusammenfassung = Annotated[
+    str | list[Zusammenfassungstupel],
+    Field(
+        description="A Zusammenfassung as either plain text or a list of typed parts.\n\nThe bare string is a single unstructured Zusammenfassung; the list form\ncarries the structured, per-part variant (see `Zusammenfassungstupel`)."
+    ),
+]
 
 
 class Dokument(PaZuFaBaseModel):
@@ -676,7 +683,7 @@ class Dokument(PaZuFaBaseModel):
     The core payload of the API: ``volltext``, hash, `Autor`en and `Doktyp`,
     plus optional Zusammenfassungen and a ``meinung``. Two validators enforce
     domain rules the field types cannot — ``_check_meinung`` restricts on which
-    Doktypen a ``meinung`` is allowed, and the `HashWrapper` guards digest
+    Doktypen a ``meinung`` is allowed, and the `DokumentHashes` guards digest
     integrity.
     """
 
@@ -694,7 +701,7 @@ class Dokument(PaZuFaBaseModel):
     ]
     drucksnr: str | None = None
     hash: Annotated[
-        HashWrapper,
+        DokumentHashes,
         Field(
             description="corresponds to sha256+bytes, here for backwards compatibility"
         ),
@@ -754,28 +761,33 @@ class Dokument(PaZuFaBaseModel):
             description="Protocol of the *session on 7.3.*, created on 8.3. modified on 9.3."
         ),
     ] = None
-    zusammenfassung: ZusammenfassungWrapper | None = None
+    zusammenfassung: Zusammenfassung | None = None
 
-    @model_validator(mode="after")
-    def _check_meinung(self) -> Dokument:
+    @field_validator("meinung", "typ")
+    @classmethod
+    def _check_meinung(cls, value: Any, info: ValidationInfo) -> Any:
         """Reject a ``meinung`` on document types where it carries no meaning.
 
         The rule itself lives in `_api_model_hardening` — it is domain knowledge
         the specification does not express, and keeping it out of a regenerable
         file is the point. Only the hook belongs here.
+
+        A field validator for the same reason as in `DokumentHash`. To change
+        both fields one by one, set ``typ`` before ``meinung``, and clear
+        ``meinung`` before switching to a ``typ`` that does not allow it.
         """
-        check_meinung_scope(self.meinung, self.typ)
-        return self
+        fields = info.data | {info.field_name or "": value}
+        if {"meinung", "typ"} <= fields.keys():
+            check_meinung_scope(fields["meinung"], fields["typ"])
+        return value
 
 
-class DokumentOrApiId(RootModel[Dokument | UUID]):
-    """A `Dokument` reference: the full object on upload, a bare api id on download.
-
-    Uploads send complete Dokumente inline; downloads replace them with the
-    server-assigned ``api_id``, so both spellings must validate.
-    """
-
-    root: Dokument | UUID
+type DokumentOrApiId = Annotated[
+    Dokument | UUID,
+    Field(
+        description="A `Dokument` reference: the full object on upload, a bare api id on download.\n\nUploads send complete Dokumente inline; downloads replace them with the\nserver-assigned ``api_id``, so both spellings must validate."
+    ),
+]
 
 
 class Station(PaZuFaBaseModel):
@@ -823,12 +835,6 @@ class Station(PaZuFaBaseModel):
         Field(
             description="Tiebreaker for Station ordering other than `zp_start`.\nIf `zp_start(A)` > `zp_start(B)`, A > B;\nIf `zp_start(A)` = `zp_start(B)`, `meta_tiebreaker` determines the order\nFor more details, see <https://codeberg.org/PaZuFa/pazufa-backend/issues/57>",
             ge=0,
-        ),
-    ] = None
-    schlagworte: Annotated[
-        list[str] | None,
-        Field(
-            description="DEPRECATED: This has been moved to the Vorgang level.\nPlease do not submit any data here, it will be merged as Vorgangs-Schlagworte\nFor details, see https://codeberg.org/PaZuFa/parlamentszusammenfasser/issues/54"
         ),
     ] = None
     stellungnahmen: Annotated[
@@ -1031,56 +1037,3 @@ class EnumerationPutRequest(PaZuFaBaseModel):
 
     objects: list[str]
     replacing: list[ReplacingEntry[str]] | None = None
-
-
-# ---------------------------------------------------------------------------
-# Deprecated aliases
-# ---------------------------------------------------------------------------
-
-_RENAMED: dict[str, str] = {
-    "Scope": "ApiKeyScope",
-    "TouchedByItem": "TouchedByEntry",
-    "EnumerationNames": "EnumerationName",
-    "Lobbyregeintrag": "Lobbyregistereintrag",
-}
-
-
-def __getattr__(name: str) -> Any:
-    """Serve the pre-rename class names, with a ``DeprecationWarning``.
-
-    Returns the *same* class object rather than a subclass, so ``isinstance``
-    checks, pydantic field annotations and unions keep working unchanged for
-    anyone still on the old name.
-
-    Unknown names must still raise ``AttributeError`` — Python probes modules
-    for attributes such as ``__path__`` and ``__all__``, and swallowing those
-    lookups breaks imports in ways that are hard to trace.
-    """
-    new = _RENAMED.get(name)
-    if new is None:
-        msg = f"module {__name__!r} has no attribute {name!r}"
-        raise AttributeError(msg)
-    warnings.warn(
-        f"{name!r} was renamed to {new!r} and will be removed in a future release.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return globals()[new]
-
-
-if TYPE_CHECKING:
-    # Seen only by the type checker. Without this block a module-level
-    # __getattr__ makes ty accept *any* attribute, so the old names would pass
-    # silently. Reported by ty's `deprecated` rule, which is on by default.
-    from typing_extensions import deprecated
-
-    @deprecated("renamed to TouchedByEntry")
-    class TouchedByItem(TouchedByEntry): ...
-
-    @deprecated("renamed to Lobbyregistereintrag")
-    class Lobbyregeintrag(Lobbyregistereintrag): ...
-
-    # Enums cannot be subclassed once they have members, so these two get a
-    # plain alias: ty resolves the type correctly, but only the runtime
-    # warning above flags them as deprecated.
-    Scope = ApiKeyScope

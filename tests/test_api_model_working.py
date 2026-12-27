@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import inspect
 from enum import Enum
+from typing import TypeAliasType
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from pazufa_corelib import api_model, api_model_working
 
@@ -23,9 +24,11 @@ def _source_models() -> list[type[BaseModel]]:
         and issubclass(obj, BaseModel)
         and obj.__module__ == api_model.__name__
         and not getattr(obj, "__pydantic_generic_metadata__", {}).get("parameters")
-        # `RootModel[...]` bases: since pydantic 2.14.4 they report this module
-        and not getattr(obj, "__pydantic_generic_metadata__", {}).get("origin")
     ]
+
+
+def _source_aliases() -> list[TypeAliasType]:
+    return [obj for obj in vars(api_model).values() if isinstance(obj, TypeAliasType)]
 
 
 def _source_enums() -> list[type[Enum]]:
@@ -41,6 +44,16 @@ def _source_enums() -> list[type[Enum]]:
 @pytest.mark.parametrize("model", _source_models(), ids=lambda m: m.__name__)
 def test_working_counterpart_exists(model: type[BaseModel]) -> None:
     assert hasattr(api_model_working, f"Working{model.__name__}")
+
+
+@pytest.mark.parametrize("alias", _source_aliases(), ids=lambda a: a.__name__)
+def test_type_aliases_are_mirrored(alias: TypeAliasType) -> None:
+    """Aliases stay aliases, and their description survives the roundtrip."""
+    working = getattr(api_model_working, f"Working{alias.__name__}")
+    assert isinstance(working, TypeAliasType)
+
+    description = TypeAdapter(alias).json_schema()["description"]
+    assert TypeAdapter(working).json_schema()["description"] == description
 
 
 @pytest.mark.parametrize("model", _source_models(), ids=lambda m: m.__name__)

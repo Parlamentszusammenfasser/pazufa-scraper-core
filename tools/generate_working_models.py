@@ -45,14 +45,14 @@ HEADER = f"""\
 # hardening base, so members compare identical and blanks still become None.
 #
 # What is deliberately NOT reproduced: required fields, value constraints, and
-# the @model_validator hooks. api_model stays the only place that decides
+# the rules spanning several fields. api_model stays the only place that decides
 # whether an object is valid - hand it a `model_dump()` to find out.
 """
 
 # Constraint keywords are dropped on purpose. They are what `api_model` enforces
 # via PaZuFaBaseModel (`str_min_length=1`) and explicit Field bounds, and a
 # working model must accept half-finished values. Dropping them also stops
-# datamodel-codegen from emitting a named RootModel per constrained field.
+# datamodel-codegen from emitting a named alias per constrained field.
 _CONSTRAINT_KEYWORDS = frozenset(
     {
         "minLength",
@@ -79,7 +79,8 @@ def _source_models() -> list[type[BaseModel]]:
 
     Generic models are skipped: only their concrete parametrisations
     (`ReplacingEntry[Autor]` and friends) carry a JSON Schema, and those are
-    pulled in as `$defs` by the models referencing them.
+    pulled in as `$defs` by the models referencing them. The same goes for the
+    `type` aliases (`DokumentHashes` and friends), which are not classes.
     """
     models: list[type[BaseModel]] = []
     for obj in vars(api_model).values():
@@ -89,10 +90,6 @@ def _source_models() -> list[type[BaseModel]]:
             continue
         generic_metadata = getattr(obj, "__pydantic_generic_metadata__", {})
         if generic_metadata.get("parameters"):
-            continue
-        # `RootModel[...]` bases of the wrappers: since pydantic 2.14.4 they
-        # report this module, and would come out as duplicate root models.
-        if generic_metadata.get("origin"):
             continue
         models.append(obj)
     return models

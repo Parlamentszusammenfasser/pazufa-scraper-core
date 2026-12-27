@@ -65,7 +65,7 @@ format:
 generate: generate-models generate-working-models generate-client
 
 generate-models:
-	$(UV_RUN) datamodel-codegen
+	$(UV_RUN) datamodel-codegen --profile reference
 
 # Runs after generate-models only by convention; its source is the handcrafted
 # api_model.py, not the spec, so update that first when the API changes.

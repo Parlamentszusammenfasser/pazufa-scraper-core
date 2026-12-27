@@ -5,10 +5,10 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from pazufa_corelib.api_helpers import (
     FutureStationError,
-    UploadValidationError,
     format_if_modified_since,
     validate_for_upload,
 )
@@ -119,13 +119,12 @@ def test_upload_compares_across_timezones() -> None:
         )
 
 
-def test_upload_rejects_deprecated_vorgangstyp() -> None:
-    """Backend 0.3.7 refuses bw-einsatz on PUT; downloads must still parse."""
-    vorgang = _vorgang().model_copy(update={"typ": Vorgangstyp.bw_einsatz})
-    downloaded = Vorgang.model_validate_json(vorgang.model_dump_json())
+def test_removed_vorgangstyp_is_rejected() -> None:
+    """The spec still lists bw-einsatz, but the backend removed and migrated it."""
+    payload = _vorgang().model_dump() | {"typ": "bw-einsatz"}
 
-    with pytest.raises(UploadValidationError, match="bu-antrag-bweinsatz"):
-        validate_for_upload(downloaded, now=NOW)
+    with pytest.raises(ValidationError):
+        Vorgang.model_validate(payload)
 
 
 def test_upload_rejects_naive_now() -> None:

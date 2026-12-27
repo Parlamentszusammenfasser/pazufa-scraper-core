@@ -83,7 +83,7 @@ def check_meinung_scope(meinung: int | None, typ: str) -> None:
 
     For all other document types, a set value is an error in the
     calling extraction, not data from the source. Called from a
-    ``@model_validator(mode="after")`` in `api_model.py`; the rule is located here
+    ``@field_validator`` in `api_model.py`; the rule is located here
     because it is domain knowledge and the specification is unaware of it.
 
     ``typ`` is accepted as a ``str`` (``StrEnum`` values fit directly),
@@ -215,7 +215,7 @@ def check_hash_combination(strategy: str, mime: str, value: str) -> str:
     bug in the calling extraction — the backend would take it and the resulting
     duplicate detection would quietly be wrong.
 
-    Called from a ``@model_validator(mode="after")`` in `api_model.py`; the rule
+    Called from a ``@field_validator`` in `api_model.py`; the rule
     lives here because `api_model.py` is regenerated. ``strategy`` and ``mime``
     are accepted as ``str`` (``StrEnum`` members fit directly) so that this file
     does not need to import any models — :data:`HASH_RULES` is kept in sync with
@@ -276,9 +276,19 @@ class PaZuFaBaseModel(BaseModel):
 
     JSON is the intended export format for Objects inheriting from this class.
     For more information, see the wiki-page: https://migration.wiki.pazufa.de/link/165#bkmrk-page-title
+
+    Assignments (``dokument.titel = "..."``) are validated like the constructor.
+    Changing a list in place (``dokument.autoren.append(...)``) and
+    ``model_copy(update=...)`` are not.
+
+    Write rules spanning several fields as a ``@field_validator`` on all of them,
+    not as ``@model_validator(mode="after")``: the latter runs once the new value
+    is already set, so a rejected value would stay in the object.
     """
 
-    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
+    model_config = ConfigDict(
+        str_strip_whitespace=True, str_min_length=1, validate_assignment=True
+    )
 
     @field_validator("*", mode="before")
     @classmethod

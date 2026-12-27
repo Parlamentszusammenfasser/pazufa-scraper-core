@@ -153,19 +153,40 @@ unsound-return = "error"
 # Subclasses narrow Pydantic fields on purpose, e.g. `names: list[Author]`.
 incompatible-mutable-override = "ignore"
 
+# Shared by both outputs; tools/generate_working_models.py reads it too.
 [tool.datamodel-codegen]
 disable-timestamp = true
 formatters = ["ruff-check", "ruff-format"]
-input-file-type = "openapi"
-output = "pazufa_corelib/_api_model_generated.py"
 output-model-type = "pydantic_v2.BaseModel"
 target-python-version = "3.12"
-input = "openapi.yaml"
 use-annotated = true
 use-double-quotes = true
 use-standard-collections = true
+use-type-alias = true
 use-union-operator = true
 wrap-string-literal = true
+
+# _api_model_generated.py, the reference for the handcrafted api_model.py. Same
+# base class, type names and class names, to keep the diff between them small.
+[tool.datamodel-codegen.profiles.reference]
+input = "openapi.yaml"
+input-file-type = "openapi"
+output = "pazufa_corelib/_api_model_generated.py"
+base-class = "pazufa_corelib._api_model_hardening.PaZuFaBaseModel"
+custom-formatters = ["tools.codegen_type_names"]
+
+[tool.datamodel-codegen.profiles.reference.import-overrides]
+AwareDatetime = "pazufa_corelib._api_model_hardening"
+
+[tool.datamodel-codegen.profiles.reference.model-name-map]
+APIKeyCreate = "CreateApiKey"  # pragma: allowlist secret
+APIScope = "ApiKeyScope"
+HashWrapper = "DokumentHashes"
+ReplacementPutRequestAutor = "AutorenPutRequest"
+ReplacementPutRequestGremium = "GremienPutRequest"
+ReplacementPutRequestString = "EnumerationPutRequest"
+TouchedByInner = "TouchedByEntry"
+ZusammenfassungWrapper = "Zusammenfassung"
 
 [tool.pylic]
 safe_licenses = [

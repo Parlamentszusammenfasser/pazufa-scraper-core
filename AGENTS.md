@@ -240,7 +240,7 @@ Then regenerate and review the diff carefully.
   - `schlagworte.py` - controlled topic taxonomy helpers
   - `_fuzzy.py` - shared fuzzy-match internals
 - `pazufa_corelib/names_model.py` - `Author`, `Organization`, `AuthorIDResolution`, `OrganizationIDResolution`
-- `pazufa_corelib/api_model.py` - generated Pydantic models
+- `pazufa_corelib/api_model.py` - handcrafted Pydantic models
 - `pazufa_corelib/api_client/` - generated OpenAPI client
 - `tests/` - unit tests
 - `tools/` - code generation helpers

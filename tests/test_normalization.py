@@ -1749,11 +1749,11 @@ class TestNormalizeAutor:
         with pytest.raises(ValidationError):
             Autor(organisation="   ")
 
-    def test_empty_organisation_after_assignment_raises(
+    def test_empty_organisation_after_model_copy_raises(
         self, author_resolver: AuthorResolver, org_resolver: OrganizationResolver
     ) -> None:
-        item = Autor(organisation="SPD")
-        item.organisation = "   "
+        """``model_copy`` skips validation, unlike the constructor and assignment."""
+        item = Autor(organisation="SPD").model_copy(update={"organisation": "   "})
         with pytest.warns(DeprecationWarning), pytest.raises(ValueError):
             normalize_autor(item, author_resolver, org_resolver)
 
