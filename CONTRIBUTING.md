@@ -226,6 +226,10 @@ So regenerating the Pydantic models can pick up API changes that the client
 does not, and vice versa. After a spec bump, regenerate all three and check they
 agree.
 
+[tests/test_api_model_spec_parity.py](tests/test_api_model_spec_parity.py) then
+reports what `api_model.py` still lacks: fields, types, limits and enum values.
+Carry them over by hand, or list an intentional difference in that test.
+
 ```bash
 make generate                 # all three
 make generate-models          # datamodel-codegen from the spec

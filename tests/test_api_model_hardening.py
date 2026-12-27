@@ -7,6 +7,7 @@ must survive live here. That makes this file the place where the guarantees
 """
 
 import hashlib
+import json
 import logging
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Annotated, Any, Optional, Union
@@ -35,6 +36,7 @@ from pazufa_corelib.api_model import (
     DokumentHashes,
     HashStrategy,
     Mime,
+    Station,
 )
 from pazufa_corelib.api_model_working import WorkingDokument
 
@@ -99,10 +101,10 @@ class TestTzDatetime:
         assert m.ts.utcoffset() == timedelta(hours=2)
 
     def test_aware_datetime_offset_not_normalised_to_utc(self) -> None:
-        """The offset survives; only *missing* offsets are repaired."""
-        m = _Model(req="x", ts=datetime(2024, 3, 7, 12, 0, tzinfo=UTC) + timedelta(0))
-        assert m.ts is not None
-        assert m.ts.tzinfo is not None
+        """The offset reaches the payload; only *missing* offsets are repaired."""
+        cest = timezone(timedelta(hours=2))
+        m = _Model(req="x", ts=datetime(2024, 3, 7, 12, 0, tzinfo=cest))
+        assert m.model_dump()["ts"] == "2024-03-07T12:00:00+02:00"
 
     def test_naive_string_input_gets_utc(self) -> None:
         m = _Model(req="x", ts="2024-03-07T12:00:00")
@@ -530,6 +532,100 @@ class TestDokumentHashes:
             )
 
 
+class TestTypeAliasFields:
+    """Fields typed with a ``type`` alias: model config and JSON output."""
+
+    @staticmethod
+    def _dokument(**overrides: Any) -> Dokument:
+        base: dict[str, Any] = {
+            "autoren": [{"organisation": "SPD"}],
+            "hash": "a" * SHA256_HEX_LENGTH,
+            "link": "https://example.org/doc.pdf",
+            "titel": "Titel",
+            "typ": "entwurf",
+            "volltext": "Text",
+            "zp_modifiziert": "2024-03-09T00:00:00Z",
+            "zp_referenz": "2024-03-07T00:00:00Z",
+        }
+        return Dokument.model_validate(base | overrides)
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_zusammenfassung_becomes_none(self, blank: str) -> None:
+        dokument = self._dokument(zusammenfassung=blank)
+        assert dokument.zusammenfassung is None
+        assert "zusammenfassung" not in dokument.model_dump()
+
+    def test_model_config_reaches_into_the_alias(self) -> None:
+        """An alias has no config of its own, it uses that of `Dokument`."""
+        assert self._dokument(zusammenfassung="  Kurz ").zusammenfassung == "Kurz"
+        with pytest.raises(ValidationError, match="string_too_short"):
+            self._dokument(hash=" ")
+
+    @pytest.mark.parametrize(
+        ("field", "value", "expected"),
+        [
+            pytest.param("hash", "b" * 64, f'"{"b" * 64}"', id="hash-bare"),
+            pytest.param(
+                "hash",
+                [
+                    {
+                        "mime": "application/pdf",
+                        "strategy": "sha256+bytes",
+                        "value": "b" * 64,
+                    }
+                ],
+                '[{"mime":"application/pdf","strategy":"sha256+bytes",'
+                f'"value":"{"b" * 64}"}}]',
+                id="hash-list",
+            ),
+            pytest.param("zusammenfassung", "Kurz", '"Kurz"', id="text"),
+            pytest.param(
+                "zusammenfassung",
+                [{"inhalt": "Kurz", "typ": "full"}],
+                '[{"inhalt":"Kurz","typ":"full"}]',
+                id="parts",
+            ),
+        ],
+    )
+    def test_dokument_json_has_the_bare_value(
+        self, field: str, value: Any, expected: str
+    ) -> None:
+        """The payload holds the value itself, with no wrapper around it."""
+        dokument = self._dokument(**{field: value})
+        payload = dokument.model_dump_json(include={field})
+        assert payload == f'{{"{field}":{expected}}}'
+        assert Dokument.model_validate_json(dokument.model_dump_json()) == dokument
+
+    def test_station_json_has_bare_dokumente(self) -> None:
+        """`DokumentOrApiId`: a full Dokument and an api id, side by side."""
+        api_id = "89c11bc3-eee3-4be3-90a7-bc12828de8fb"
+        dokument = self._dokument()
+        station = Station.model_validate(
+            {
+                "typ": "parl-initiativ",
+                "gremium": {"name": "plenum", "parlament": "BT", "wahlperiode": 21},
+                "dokumente": [dokument.model_dump(), api_id],
+            }
+        )
+        assert station.model_dump_json(include={"dokumente"}) == (
+            f'{{"dokumente":[{dokument.model_dump_json()},"{api_id}"]}}'
+        )
+
+    def test_complete_dokument_json(self) -> None:
+        dokument = self._dokument(zusammenfassung="Kurz")
+        assert json.loads(dokument.model_dump_json()) == {
+            "autoren": [{"organisation": "SPD"}],
+            "hash": "a" * 64,
+            "link": "https://example.org/doc.pdf",
+            "titel": "Titel",
+            "typ": "entwurf",
+            "volltext": "Text",
+            "zp_modifiziert": "2024-03-09T00:00:00Z",
+            "zp_referenz": "2024-03-07T00:00:00Z",
+            "zusammenfassung": "Kurz",
+        }
+
+
 class TestHashConstants:
     def test_lengths_match_the_algorithms(self) -> None:
         assert SHA256_HEX_LENGTH == len(hashlib.sha256(b"").hexdigest())
@@ -720,8 +816,6 @@ class TestModelDump:
 
     def test_json_mode_matches_model_dump_json(self) -> None:
         """The documented guarantee: both produce the same payload."""
-        import json
-
         m = _Model(req="x", opt="y", ts=datetime(2024, 3, 7, tzinfo=UTC))
         assert json.dumps(m.model_dump()) == json.dumps(json.loads(m.model_dump_json()))
 
@@ -780,16 +874,17 @@ def test_spec_0_2_8_additions() -> None:
     assert Stationstyp("parl-anhoerung")
     assert Vorgangstyp("gg-land-parl-haushalt")
     assert "zusammenfassung" in Vorgang.model_fields
-    with pytest.raises(ValidationError):
-        Station.model_validate(
-            {
-                "typ": "parl-anhoerung",
-                "gremium": {},
-                "dokumente": [],
-                "zp_start": "2026-01-01T00:00:00+00:00",
-                "meta_tiebreaker": -1,
-            }
-        )
+
+    station = {
+        "typ": "parl-anhoerung",
+        "gremium": {"name": "Plenum", "parlament": "BW", "wahlperiode": 17},
+        "dokumente": [],
+        "zp_start": "2026-01-01T00:00:00+00:00",
+    }
+    assert Station.model_validate(station | {"meta_tiebreaker": 0}).meta_tiebreaker == 0
+    with pytest.raises(ValidationError) as excinfo:
+        Station.model_validate(station | {"meta_tiebreaker": -1})
+    assert [e["loc"] for e in excinfo.value.errors()] == [("meta_tiebreaker",)]
 
 
 def test_spec_0_2_9_optional_put_fields() -> None:
