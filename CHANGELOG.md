@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The connector logs the original provider error as a warning,** no longer only at debug level (#171).
 
 ### Fixed
-- **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172).
+- **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172), or for OpenRouter's 402 as a generic `LLMProviderError`.
 - **`{{`, `{%` and `{#` in a document reach the model unchanged.** With a `validation_context`, e.g. in `extract_relevant_section`, they failed with "provider request failed" or changed the prompt (#171).
 
 ## [0.3.7] - 21.12.2026

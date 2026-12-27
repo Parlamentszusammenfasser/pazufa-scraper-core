@@ -365,6 +365,7 @@ _QUOTA_BODY = {
         "code": "credit_balance_exhausted",
     }
 }
+_NO_CREDIT_BODY = {"error": {"message": "Insufficient credits.", "code": 402}}
 _RATE_LIMIT_BODY = {
     "error": {
         "message": "Rate limit reached.",
@@ -438,6 +439,7 @@ class TestProviderErrorsThroughLitellm:
         [
             (_OPENAI, 429, _QUOTA_BODY, LLMQuotaExceededError, "your current quota"),
             (_OPENROUTER, 429, _QUOTA_BODY, LLMQuotaExceededError, "current quota"),
+            (_OPENROUTER, 402, _NO_CREDIT_BODY, LLMQuotaExceededError, "Insufficient"),
             (_OPENROUTER, 429, _RATE_LIMIT_BODY, LLMRateLimitError, "rate limit"),
             (_OPENAI, 400, _CONTEXT_BODY_OPENAI, LLMContextLengthError, "128000"),
             (

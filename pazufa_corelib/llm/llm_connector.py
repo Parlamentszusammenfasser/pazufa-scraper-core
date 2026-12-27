@@ -1402,6 +1402,8 @@ class LLMConnector:
             return LLMAuthenticationError(
                 "provider authentication or authorization failed"
             )
+        if status_code == 402:  # OpenRouter's answer when the credit is used up
+            return LLMQuotaExceededError(f"provider quota exhausted: {error}")
         if isinstance(error, litellm.RateLimitError) or status_code == 429:
             if "insufficient_quota" in details or "credit_balance_exhausted" in details:
                 return LLMQuotaExceededError(f"provider quota exhausted: {error}")
