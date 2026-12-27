@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         LLMAuthenticationError,
         LLMConnector,
         LLMConnectorError,
+        LLMContextLengthError,
         LLMProviderError,
         LLMQuotaExceededError,
         LLMRateLimitError,
@@ -43,6 +44,7 @@ _LAZY_CONNECTOR_NAMES: frozenset[str] = frozenset(
     {
         "LLMConnector",
         "LLMConnectorError",
+        "LLMContextLengthError",
         "LLMProviderError",
         "LLMAuthenticationError",
         "LLMQuotaExceededError",
@@ -78,6 +80,7 @@ __all__ = [
     # LLM Connector
     "LLMConnector",
     "LLMConnectorError",
+    "LLMContextLengthError",
     "LLMProviderError",
     "LLMAuthenticationError",
     "LLMQuotaExceededError",

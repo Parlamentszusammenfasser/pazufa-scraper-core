@@ -42,6 +42,7 @@ import json
 import logging
 import math
 import random
+import re
 import time
 from collections import deque
 from typing import Final, Optional, TypeVar
@@ -114,6 +115,10 @@ class LLMQuotaExceededError(LLMProviderError):
 
 class LLMRateLimitError(LLMProviderError):
     """Raised when provider-side rate limits are exceeded."""
+
+
+class LLMContextLengthError(LLMProviderError):
+    """Raised when the prompt is longer than the model's context window."""
 
 
 class LLMTemporaryProviderError(LLMProviderError):
@@ -598,8 +603,10 @@ class LLMConnector:
                 a ``BaseModel`` subclass, or *validation_retries* is negative.
             LLMValidationError: If the model cannot produce valid output after
                 all validation retries.
+            LLMContextLengthError: If the prompt is too long for the model.
+            LLMQuotaExceededError: If the provider account is out of credit.
             LLMProviderError: If the provider call fails and cannot be
-                recovered by retries.
+                recovered by retries. Base class of the two above.
         """
         normalized_prompt = self._require_non_empty_text(prompt, field_name="prompt")
 
@@ -642,6 +649,14 @@ class LLMConnector:
         )
 
         estimated_tokens = self._estimate_request_tokens(messages)
+
+        if validation_context:
+            # Instructor renders the messages as Jinja templates once it gets a
+            # context. "{{", "{%" and "{#" in a document are text, not templates.
+            for message in messages:
+                message["content"] = re.sub(
+                    r"\{(?=[{%#])", '{{ "{" }}', message["content"]
+                )
 
         last_error: Exception | None = None
         mapped_error: LLMProviderError | None = None
@@ -707,7 +722,7 @@ class LLMConnector:
             except Exception as exc:
                 mapped_error = self._map_provider_exception(exc)
                 last_error = exc
-                LOGGER.debug(
+                LOGGER.warning(
                     "Provider call failed (attempt=%s/%s, error_type=%s, "
                     "mapped_error_type=%s) %s",
                     attempt + 1,
@@ -1335,7 +1350,7 @@ class LLMConnector:
         ):
             if isinstance(last_error, IncompleteOutputException):
                 return LLMTemporaryProviderError("provider returned incomplete output")
-            LOGGER.debug(
+            LOGGER.warning(
                 "Provider error detected inside InstructorRetryException "
                 "(underlying_type=%s, message=%s)",
                 type(last_error).__name__,
@@ -1357,7 +1372,7 @@ class LLMConnector:
                     return LLMTemporaryProviderError(
                         "provider returned incomplete output"
                     )
-                LOGGER.debug(
+                LOGGER.warning(
                     "Provider error detected in __cause__ chain "
                     "(cause_type=%s, message=%s)",
                     type(cause).__name__,
@@ -1375,6 +1390,8 @@ class LLMConnector:
     def _map_provider_exception(self, error: Exception) -> LLMProviderError:
         """Map a LiteLLM/provider exception to connector-specific error types."""
         status_code = getattr(error, "status_code", None)
+        # litellm leaves the provider's error type and code out of the message.
+        details = f"{error} {getattr(error, 'body', None)}"
 
         if isinstance(error, litellm.BudgetExceededError):
             return LLMQuotaExceededError("provider budget or quota exceeded")
@@ -1386,7 +1403,20 @@ class LLMConnector:
                 "provider authentication or authorization failed"
             )
         if isinstance(error, litellm.RateLimitError) or status_code == 429:
+            if "insufficient_quota" in details or "credit_balance_exhausted" in details:
+                return LLMQuotaExceededError(f"provider quota exhausted: {error}")
             return LLMRateLimitError("provider rate limit exceeded")
+
+        # litellm does not recognise the wording of every provider.
+        if isinstance(error, litellm.ContextWindowExceededError) or (
+            status_code == 400
+            and (
+                "maximum context length" in details
+                or "context_length_exceeded" in details
+                or "prompt_too_long" in details
+            )
+        ):
+            return LLMContextLengthError(f"prompt too long for the model: {error}")
 
         if isinstance(
             error,
