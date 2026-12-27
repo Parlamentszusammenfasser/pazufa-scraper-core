@@ -39,8 +39,6 @@ from pathlib import Path
 from shutil import get_terminal_size, which
 from typing import Final, Optional, TextIO
 
-from rich.console import Console
-
 # CONSTANTS
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
@@ -436,6 +434,9 @@ def paint(text: str, style: str, *, color: bool) -> str:
 
 def _windows_console_has_vt() -> bool:
     """Ask Windows whether the console of stdout interprets ANSI codes."""
+    # Imported here so that main() can report missing dev dependencies first.
+    from rich.console import Console
+
     return not Console().legacy_windows
 
 

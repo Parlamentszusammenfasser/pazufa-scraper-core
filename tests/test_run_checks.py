@@ -8,6 +8,7 @@ import asyncio
 import io
 import os
 import re
+import subprocess
 import sys
 from typing import Optional
 
@@ -1384,6 +1385,20 @@ def test_main_returns_2_when_modules_are_missing(
     err = capsys.readouterr().err
     assert "ruff" in err
     assert "poetry install --with dev" in err
+
+
+def test_module_loads_without_rich() -> None:
+    """A top-level import would crash before the hint about missing modules."""
+    code = "import sys; sys.modules['rich'] = None; import tools.run_checks"
+    completed = subprocess.run(  # noqa: S603  # code is a hardcoded test snippet
+        [sys.executable, "-c", code],
+        cwd=run_checks.REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
 
 
 @pytest.mark.usefixtures("fake_steps")
