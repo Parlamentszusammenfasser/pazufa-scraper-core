@@ -90,10 +90,9 @@ update-deps:
 	@poetry config solver.min-release-age > /dev/null  # fails on Poetry < 2.4, which would ignore the rule
 	POETRY_SOLVER_MIN_RELEASE_AGE=7 poetry update --with dev
 
-# Only releases at least 7 days old, so a compromised one has time to be pulled.
+# Settings: tools/uv.toml. Named here, as uv would only read those next to pyproject.toml.
 ci-requirements:
-	uv pip compile tools/ci-requirements.in -o tools/ci-requirements.txt --upgrade --quiet \
-	  --generate-hashes --universal --python-version 3.12 --only-binary :all: --exclude-newer "7 days"
+	cd tools && UV_CONFIG_FILE=uv.toml uv pip compile ci-requirements.in --output-file=ci-requirements.txt --upgrade --quiet
 
 secrets-scan:
 	$(RUN_CHECKS) -v secrets-scan
