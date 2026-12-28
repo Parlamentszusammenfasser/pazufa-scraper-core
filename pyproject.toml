@@ -2,10 +2,10 @@
 name = "pazufa_corelib"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
-version = "0.3.7"
+version = "1.0.0"
 description = "Core library for collecting parliamentary data"
 authors = [{ name = "PaZuFa team" }]
-maintainers = [{ name = "PaZuFa team", email = "pub@pazufa.de" }]
+maintainers = [{ name = "Julius", email = "juliustim@proton.me" }]
 readme = "README.md"
 keywords = [
     "parliament",
@@ -30,7 +30,7 @@ dependencies = [
     "attrs>=22.2.0",
 ]
 classifiers = [
-    "Development Status :: 3 - Alpha", # based on pazufa-API instability
+    "Development Status :: 5 - Production/Stable", # based on pazufa-Backend version 1.0.0 release
     "Operating System :: OS Independent",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
@@ -41,6 +41,9 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
+    "Framework :: Pydantic :: 2",
+    "Framework :: AsyncIO",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Text Processing"
 ]
@@ -48,7 +51,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://pazufa.de"
 Repository = "https://codeberg.org/PaZuFa/pazufa-scraper-core"
-Documentation = "https://wiki.pazufa.de/books/scraper-core"
+Documentation = "https://wiki.pazufa.de/de/scraper-core"
 Issues = "https://codeberg.org/PaZuFa/pazufa-scraper-core/issues"
 Changelog = "https://codeberg.org/PaZuFa/pazufa-scraper-core/src/branch/main/CHANGELOG.md"
 
