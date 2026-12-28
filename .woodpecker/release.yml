@@ -22,6 +22,7 @@ clone:
     image: *git_image
     settings:
       depth: 1
+      partial: false
 
 steps:
   # --- Cut a release — manual run on main only ---
