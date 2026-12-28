@@ -176,7 +176,11 @@ def _strip(node: Any, *, keep_title: bool = False) -> None:
         for keyword in _CONSTRAINT_KEYWORDS:
             node.pop(keyword, None)
         for key, value in node.items():
-            if key != "$defs":
+            if key == "properties":
+                # Keyed by field name, so a "title" in here is a field.
+                for field_schema in value.values():
+                    _strip(field_schema)
+            elif key != "$defs":
                 _strip(value)
     elif isinstance(node, list):
         for value in node:

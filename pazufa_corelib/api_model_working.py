@@ -274,6 +274,56 @@ class WorkingEnumerationPutRequest(PaZuFaBaseModel):
     replacing: list[WorkingReplacingEntryStr] | None = None
 
 
+class WorkingFTMDokumentPages(PaZuFaBaseModel):
+    """A Dokument in the FTM format, as `GET /api/v2/dokument` returns it.
+
+    The alternative to `Dokument` when the list is requested with
+    `DokumentFormat.ftm`. Download only: no endpoint accepts it. ``pages`` nests
+    objects of the same type. The camelCase names are the JSON keys of the format.
+    """
+
+    alephUrl: str | None = None
+    author: str | None = None
+    authoredAt: TzDatetime | None = None
+    bodyText: str | None = None
+    companiesMentioned: list[str] | None = None
+    contentHash: str | None = None
+    country: str | None = None
+    crawler: str | None = None
+    createdAt: TzDatetime | None = None
+    date: TzDatetime | None = None
+    description: str | None = None
+    emailMentioned: list[str] | None = None
+    encoding: str | None = None
+    extension: str | None = None
+    fileName: str | None = None
+    fileSize: int | None = None
+    generator: str | None = None
+    ibanMentioned: list[str] | None = None
+    ipMentioned: list[str] | None = None
+    keywords: list[str] | None = None
+    language: str | None = None
+    locationMentioned: list[str] | None = None
+    mimeType: Mime | None = None
+    modifiedAt: TzDatetime | None = None
+    namesMentioned: list[str] | None = None
+    pages: list[WorkingFTMDokumentPages] | None = None
+    parent: str | None = None
+    pdfHash: str | None = None
+    peopleMentioned: list[str] | None = None
+    phoneMentioned: list[str] | None = None
+    program: str | None = None
+    publishedAt: TzDatetime | None = None
+    publisher: str | None = None
+    publisherUrl: str | None = None
+    retrievedAt: TzDatetime | None = None
+    sourceUrl: str | None = None
+    summary: str | None = None
+    title: str | None = None
+    topics: list[str] | None = None
+    wikidataId: str | None = None
+
+
 class WorkingGremium(PaZuFaBaseModel):
     """A Gremium (Plenum, Ausschuss, Regierung, ...) within a given Wahlperiode.
 
@@ -633,3 +683,6 @@ class WorkingSitzung(PaZuFaBaseModel):
             description="list of scraper uuids / key database ids that have touched this object"
         ),
     ] = None
+
+
+WorkingFTMDokumentPages.model_rebuild()

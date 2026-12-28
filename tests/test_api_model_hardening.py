@@ -931,3 +931,30 @@ def test_spec_0_2_10_list_order() -> None:
 
     assert {m.value for m in ListOrder} == {"asc", "desc"}
     assert {m.value for m in ListOrder} == {m.value for m in ClientListOrder}
+
+
+def test_spec_0_2_11_ftm_dokument_pages() -> None:
+    """0.2.11 adds ``FTMDokumentPages``, whose ``pages`` nest the same model."""
+    from pazufa_corelib.api_model import FTMDokumentPages
+
+    page: dict[str, Any] = {}
+    for name, field in FTMDokumentPages.model_fields.items():
+        if not field.is_required():
+            continue
+        if field.annotation is str:
+            page[name] = "x"
+        elif field.annotation is datetime:
+            page[name] = "2026-01-01T00:00:00+00:00"
+        else:
+            page[name] = []
+    page |= {"fileSize": 0, "mimeType": "application/pdf"}
+
+    dokument = FTMDokumentPages.model_validate(page | {"pages": [page]})
+    assert isinstance(dokument.pages[0], FTMDokumentPages)
+    assert (
+        dokument.model_dump() == FTMDokumentPages(**dokument.model_dump()).model_dump()
+    )
+
+    with pytest.raises(ValidationError) as excinfo:
+        FTMDokumentPages.model_validate(page | {"pages": [page | {"fileSize": -1}]})
+    assert [e["loc"] for e in excinfo.value.errors()] == [("pages", 0, "fileSize")]

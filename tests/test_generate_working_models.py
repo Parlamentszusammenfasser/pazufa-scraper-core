@@ -33,3 +33,19 @@ def test_type_aliases_reach_the_schema() -> None:
     for alias in ("DokumentHashes", "Zusammenfassung", "DokumentOrApiId"):
         assert alias not in names
         assert alias in defs
+
+
+def test_strip_keeps_fields_named_like_schema_keywords() -> None:
+    """`FTMDokumentPages.title` used to be dropped as an auto-generated title."""
+    schema = {
+        "title": "Model",
+        "properties": {
+            "title": {"title": "Title", "type": "string", "minLength": 1},
+            "pattern": {"title": "Pattern", "type": "string"},
+        },
+    }
+    _module._strip(schema)
+
+    assert schema == {
+        "properties": {"title": {"type": "string"}, "pattern": {"type": "string"}}
+    }

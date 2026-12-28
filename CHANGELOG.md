@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.0.0 (unreleased)]
 
+### Added
+- **`api_model.FTMDokumentPages`** (spec 0.2.11), the FTM form of a document that the new `GET /api/v2/dokument` returns for `format=ftm`, and its counterpart `WorkingFTMDokumentPages`.
+- **New client endpoints `dokumente_get`, `ping` and `status`** (spec 0.2.11). `dokumente_get` lists documents; pass `format_=DokumentFormat.FTM` for the FTM form. `ping` and `status` only have `sync_detailed` and `asyncio_detailed`; `status` leaves `.parsed` empty, so read the versions from `.content`.
+- **`order` parameter** on `autoren_get`, `gremien_get`, `enum_get`, `kal_get` and `kal_date_get`, plus `page` and `per_page` on `kal_date_get`.
+
 ### Changed
 - **BREAKING: three root models are now type aliases, and two have new names.** `HashWrapper` is `DokumentHashes`, `ZusammenfassungWrapper` is `Zusammenfassung`, `DokumentOrApiId` keeps its name. The same goes for their `Working…` counterparts in `api_model_working`. The JSON the models read and write stays the same. To migrate:
   - Drop `.root`: `dokument.hash.root` becomes `dokument.hash`, `station.dokumente[0].root` becomes `station.dokumente[0]`.
@@ -18,11 +23,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `Working…` models only take `Working…` objects: assign `WorkingGremium(...)`, not `Gremium(...)`. The constructor already required this.
   - Not validated: changing a list in place (`dokument.autoren.append(...)`) and `model_copy(update=...)`.
 - **Whitespace around a bare `Dokument.hash` digest is stripped**, as in every other string field. It used to be rejected.
+- **BREAKING: `s_get`, `kal_get` and `kal_date_get` return a list**, e.g. `list[SGetResponse200Item]` instead of `SGetResponse200`. The items have the fields of the client's `Sitzung` but are not instances of it, so `isinstance(x, Sitzung)` is `False`. To get an `api_model.Sitzung`, use `Sitzung.model_validate(item.to_dict())`.
+- **The same three endpoints no longer know status 416.** With `raise_on_unexpected_status=True` it now raises `UnexpectedStatus`; otherwise the result is still `None`.
+
+### Fixed
+- **`s_get`, `kal_get` and `kal_date_get` parse non-empty responses again.** They raised `ValueError` since spec 0.2.5 ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
 
 ### Removed
 - **BREAKING: `api_model.Station.schlagworte`.** Use `Vorgang.schlagworte`. Careful: like any unknown field, `schlagworte` in the data of a Station is ignored without an error, so move the values before you upgrade.
 - **BREAKING: `Vorgangstyp.bw_einsatz`.** Use `bu_antrag_bweinsatz`. The backend no longer accepts the old value and has migrated its data. `validate_for_upload` no longer checks for it, because the model already rejects it.
 - **BREAKING: the old names `Scope`, `TouchedByItem` and `Lobbyregeintrag`,** deprecated since 0.2.0. Use `ApiKeyScope`, `TouchedByEntry` and `Lobbyregistereintrag`.
+- **BREAKING: `order`, `page` and `per_page` of `vorgang_bulk_delete`.** They never limited the deletion, but bypassed the protection against empty filters. Passing them now raises a `TypeError`.
 
 ## [Unreleased]
 

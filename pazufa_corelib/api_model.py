@@ -636,6 +636,56 @@ class DokumentHash(PaZuFaBaseModel):
         return digest if info.field_name == "value" else value
 
 
+class FTMDokumentPages(PaZuFaBaseModel):
+    """A Dokument in the FTM format, as `GET /api/v2/dokument` returns it.
+
+    The alternative to `Dokument` when the list is requested with
+    `DokumentFormat.ftm`. Download only: no endpoint accepts it. ``pages`` nests
+    objects of the same type. The camelCase names are the JSON keys of the format.
+    """
+
+    alephUrl: str
+    author: str
+    authoredAt: TzDatetime
+    bodyText: str
+    companiesMentioned: list[str]
+    contentHash: str
+    country: str
+    crawler: str
+    createdAt: TzDatetime
+    date: TzDatetime
+    description: str
+    emailMentioned: list[str]
+    encoding: str
+    extension: str | None = None
+    fileName: str | None = None
+    fileSize: Annotated[int, Field(ge=0)]
+    generator: str | None = None
+    ibanMentioned: list[str]
+    ipMentioned: list[str]
+    keywords: list[str]
+    language: str
+    locationMentioned: list[str]
+    mimeType: Mime
+    modifiedAt: TzDatetime
+    namesMentioned: list[str]
+    pages: list[FTMDokumentPages]
+    parent: str | None = None
+    pdfHash: str
+    peopleMentioned: list[str]
+    phoneMentioned: list[str]
+    program: str
+    publishedAt: TzDatetime
+    publisher: str
+    publisherUrl: str
+    retrievedAt: TzDatetime
+    sourceUrl: str
+    summary: str
+    title: str | None = None
+    topics: list[str]
+    wikidataId: str
+
+
 class Gremium(PaZuFaBaseModel):
     """A Gremium (Plenum, Ausschuss, Regierung, ...) within a given Wahlperiode.
 
