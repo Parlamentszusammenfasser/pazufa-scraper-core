@@ -537,6 +537,49 @@ class DokumentHash(PaZuFaBaseModel):
     ]
 
 
+class FTMDokumentPages(PaZuFaBaseModel):
+    alephUrl: str
+    author: str
+    authoredAt: TzDatetime
+    bodyText: str
+    companiesMentioned: list[str]
+    contentHash: str
+    country: str
+    crawler: str
+    createdAt: TzDatetime
+    date: TzDatetime
+    description: str
+    emailMentioned: list[str]
+    encoding: str
+    extension: str | None = None
+    fileName: str | None = None
+    fileSize: Annotated[int, Field(ge=0)]
+    generator: str | None = None
+    ibanMentioned: list[str]
+    ipMentioned: list[str]
+    keywords: list[str]
+    language: str
+    locationMentioned: list[str]
+    mimeType: Mime
+    modifiedAt: TzDatetime
+    namesMentioned: list[str]
+    pages: list[FTMDokumentPages]
+    parent: str | None = None
+    pdfHash: str
+    peopleMentioned: list[str]
+    phoneMentioned: list[str]
+    program: str
+    publishedAt: TzDatetime
+    publisher: str
+    publisherUrl: str
+    retrievedAt: TzDatetime
+    sourceUrl: str
+    summary: str
+    title: str | None = None
+    topics: list[str]
+    wikidataId: str
+
+
 class Gremium(PaZuFaBaseModel):
     link: AnyHttpUrl | None = None
     name: Annotated[
@@ -836,3 +879,6 @@ class Sitzung(PaZuFaBaseModel):
             description="list of scraper uuids / key database ids that have touched this object"
         ),
     ] = None
+
+
+FTMDokumentPages.model_rebuild()

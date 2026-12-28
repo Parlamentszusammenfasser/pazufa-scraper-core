@@ -10,12 +10,15 @@ from .doktyp import Doktyp
 from .dokument import Dokument
 from .dokument_format import DokumentFormat
 from .dokument_hash import DokumentHash
+from .dokumente_get_response_200_type_0_item import DokumenteGetResponse200Type0Item
+from .dokumente_get_response_200_type_1_item import DokumenteGetResponse200Type1Item
 from .enumeration_names import EnumerationNames
+from .ftm_dokument_pages import FTMDokumentPages
 from .gremien_get_response_200_item import GremienGetResponse200Item
 from .gremium import Gremium
 from .hash_strategy import HashStrategy
-from .kal_date_get_response_200 import KalDateGetResponse200
-from .kal_get_response_200 import KalGetResponse200
+from .kal_date_get_response_200_item import KalDateGetResponse200Item
+from .kal_get_response_200_item import KalGetResponse200Item
 from .keytag_listing import KeytagListing
 from .list_order import ListOrder
 from .lobbyregistereintrag import Lobbyregistereintrag
@@ -40,7 +43,7 @@ from .replacement_put_request_inner_gremium_values_item import (
 from .replacement_put_request_inner_string import ReplacementPutRequestInnerString
 from .replacement_put_request_string import ReplacementPutRequestString
 from .ressort import Ressort
-from .s_get_response_200 import SGetResponse200
+from .s_get_response_200_item import SGetResponse200Item
 from .sachgebiet import Sachgebiet
 from .sitzung import Sitzung
 from .station import Station
@@ -62,14 +65,17 @@ __all__ = (
     "AutorenGetResponse200Item",
     "Doktyp",
     "Dokument",
+    "DokumenteGetResponse200Type0Item",
+    "DokumenteGetResponse200Type1Item",
     "DokumentFormat",
     "DokumentHash",
     "EnumerationNames",
+    "FTMDokumentPages",
     "GremienGetResponse200Item",
     "Gremium",
     "HashStrategy",
-    "KalDateGetResponse200",
-    "KalGetResponse200",
+    "KalDateGetResponse200Item",
+    "KalGetResponse200Item",
     "KeytagListing",
     "ListOrder",
     "Lobbyregistereintrag",
@@ -87,7 +93,7 @@ __all__ = (
     "ReplacementPutRequestString",
     "Ressort",
     "Sachgebiet",
-    "SGetResponse200",
+    "SGetResponse200Item",
     "Sitzung",
     "Station",
     "Stationstyp",

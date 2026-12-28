@@ -6,6 +6,7 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.gremien_get_response_200_item import GremienGetResponse200Item
+from ...models.list_order import ListOrder
 from ...models.parlament import Parlament
 from ...types import UNSET, Response, Unset
 
@@ -17,6 +18,7 @@ def _get_kwargs(
     wp: int | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> dict[str, Any]:
     headers: dict[str, Any] = {}
@@ -38,6 +40,12 @@ def _get_kwargs(
     params["page"] = page
 
     params["per_page"] = per_page
+
+    json_order: str | Unset = UNSET
+    if not isinstance(order, Unset):
+        json_order = order.value
+
+    params["order"] = json_order
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -105,6 +113,7 @@ def sync_detailed(
     wp: int | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Response[Any | list[GremienGetResponse200Item] | str]:
     """Retrieves a list of committees filtered by optional parameters. Returns committees matching the
@@ -117,6 +126,7 @@ def sync_detailed(
         wp (int | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -133,6 +143,7 @@ def sync_detailed(
         wp=wp,
         page=page,
         per_page=per_page,
+        order=order,
         if_none_match=if_none_match,
     )
 
@@ -151,6 +162,7 @@ def sync(
     wp: int | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Any | list[GremienGetResponse200Item] | str | None:
     """Retrieves a list of committees filtered by optional parameters. Returns committees matching the
@@ -163,6 +175,7 @@ def sync(
         wp (int | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -180,6 +193,7 @@ def sync(
         wp=wp,
         page=page,
         per_page=per_page,
+        order=order,
         if_none_match=if_none_match,
     ).parsed
 
@@ -192,6 +206,7 @@ async def asyncio_detailed(
     wp: int | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Response[Any | list[GremienGetResponse200Item] | str]:
     """Retrieves a list of committees filtered by optional parameters. Returns committees matching the
@@ -204,6 +219,7 @@ async def asyncio_detailed(
         wp (int | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -220,6 +236,7 @@ async def asyncio_detailed(
         wp=wp,
         page=page,
         per_page=per_page,
+        order=order,
         if_none_match=if_none_match,
     )
 
@@ -236,6 +253,7 @@ async def asyncio(
     wp: int | Unset = UNSET,
     page: int | Unset = UNSET,
     per_page: int | Unset = UNSET,
+    order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
 ) -> Any | list[GremienGetResponse200Item] | str | None:
     """Retrieves a list of committees filtered by optional parameters. Returns committees matching the
@@ -248,6 +266,7 @@ async def asyncio(
         wp (int | Unset):
         page (int | Unset):
         per_page (int | Unset):
+        order (ListOrder | Unset):
         if_none_match (str | Unset):
 
     Raises:
@@ -266,6 +285,7 @@ async def asyncio(
             wp=wp,
             page=page,
             per_page=per_page,
+            order=order,
             if_none_match=if_none_match,
         )
     ).parsed

@@ -57,7 +57,7 @@ def _get_kwargs(
     return _kwargs
 
 
-def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Any | str | None:
+def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Any | list[str] | str | None:
     if response.status_code == 200:
         response_200 = cast(str, response.json())
         return response_200
@@ -79,7 +79,8 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
         return response_401
 
     if response.status_code == 500:
-        response_500 = response.text
+        response_500 = cast(list[str], response.text)
+
         return response_500
 
     if client.raise_on_unexpected_status:
@@ -88,7 +89,9 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
         return None
 
 
-def _build_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Response[Any | str]:
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[Any | list[str] | str]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -106,7 +109,7 @@ def sync_detailed(
     per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Response[Any | str]:
+) -> Response[Any | list[str] | str]:
     """Lists keytags that exist within the database. A keyadder-only feature.
 
     Args:
@@ -122,7 +125,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | str]
+        Response[Any | list[str] | str]
     """
 
     kwargs = _get_kwargs(
@@ -150,7 +153,7 @@ def sync(
     per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Any | str | None:
+) -> Any | list[str] | str | None:
     """Lists keytags that exist within the database. A keyadder-only feature.
 
     Args:
@@ -166,7 +169,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | str
+        Any | list[str] | str
     """
 
     return sync_detailed(
@@ -189,7 +192,7 @@ async def asyncio_detailed(
     per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Response[Any | str]:
+) -> Response[Any | list[str] | str]:
     """Lists keytags that exist within the database. A keyadder-only feature.
 
     Args:
@@ -205,7 +208,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | str]
+        Response[Any | list[str] | str]
     """
 
     kwargs = _get_kwargs(
@@ -231,7 +234,7 @@ async def asyncio(
     per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Any | str | None:
+) -> Any | list[str] | str | None:
     """Lists keytags that exist within the database. A keyadder-only feature.
 
     Args:
@@ -247,7 +250,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | str
+        Any | list[str] | str
     """
 
     return (

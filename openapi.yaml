@@ -263,6 +263,164 @@ components:
         - vgidtypen
         - dokumententypen
       type: string
+    FTMDokumentPages:
+      properties:
+        alephUrl:
+          type: string
+        author:
+          type: string
+        authoredAt:
+          format: date-time
+          type: string
+        bodyText:
+          type: string
+        companiesMentioned:
+          items:
+            type: string
+          type: array
+        contentHash:
+          type: string
+        country:
+          type: string
+        crawler:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        date:
+          format: date-time
+          type: string
+        description:
+          type: string
+        emailMentioned:
+          items:
+            type: string
+          type: array
+        encoding:
+          type: string
+        extension:
+          type:
+            - string
+            - 'null'
+        fileName:
+          type:
+            - string
+            - 'null'
+        fileSize:
+          minimum: 0
+          type: integer
+        generator:
+          type:
+            - string
+            - 'null'
+        ibanMentioned:
+          items:
+            type: string
+          type: array
+        ipMentioned:
+          items:
+            type: string
+          type: array
+        keywords:
+          items:
+            type: string
+          type: array
+        language:
+          type: string
+        locationMentioned:
+          items:
+            type: string
+          type: array
+        mimeType:
+          $ref: '#/components/schemas/Mime'
+        modifiedAt:
+          format: date-time
+          type: string
+        namesMentioned:
+          items:
+            type: string
+          type: array
+        pages:
+          items:
+            $ref: '#/components/schemas/FTMDokumentPages'
+          type: array
+        parent:
+          type:
+            - string
+            - 'null'
+        pdfHash:
+          type: string
+        peopleMentioned:
+          items:
+            type: string
+          type: array
+        phoneMentioned:
+          items:
+            type: string
+          type: array
+        program:
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        publisher:
+          type: string
+        publisherUrl:
+          type: string
+        retrievedAt:
+          format: date-time
+          type: string
+        sourceUrl:
+          type: string
+        summary:
+          type: string
+        title:
+          type:
+            - string
+            - 'null'
+        topics:
+          items:
+            type: string
+          type: array
+        wikidataId:
+          type: string
+      required:
+        - mimeType
+        - pdfHash
+        - pages
+        - contentHash
+        - author
+        - crawler
+        - fileSize
+        - encoding
+        - bodyText
+        - language
+        - date
+        - authoredAt
+        - createdAt
+        - modifiedAt
+        - retrievedAt
+        - publishedAt
+        - country
+        - summary
+        - description
+        - sourceUrl
+        - publisher
+        - publisherUrl
+        - alephUrl
+        - wikidataId
+        - keywords
+        - topics
+        - program
+        - namesMentioned
+        - peopleMentioned
+        - companiesMentioned
+        - ibanMentioned
+        - ipMentioned
+        - locationMentioned
+        - phoneMentioned
+        - emailMentioned
+      type: object
     Gremium:
       description: 'A body in which decisions can be made: committees, plenary halls,
         cabinett, peoples, ...'
@@ -1258,7 +1416,7 @@ info:
     name: GPLv3
     url: https://www.gnu.org/licenses/gpl-3.0.en.html
   title: Pazufa API
-  version: 0.2.10
+  version: 0.2.11
 openapi: 3.1.0
 paths:
   /api/v2/auth:
@@ -1445,7 +1603,11 @@ paths:
           content:
             text/plain:
               schema:
-                type: string
+                items:
+                  description: A uniquely identifying string that is generated from
+                    key data within the database
+                  type: string
+                type: array
           description: Error
       security:
         - apiKey:
@@ -1540,9 +1702,9 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - collector
-            - admin
             - keyadder
+            - admin
+            - collector
       summary: '`AuthRotate` - POST /api/v1/auth/rotate
 
         Endpoint to rotate your own key for a fresh one. The old key is valid for
@@ -1625,9 +1787,9 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - collector
-            - admin
             - keyadder
+            - admin
+            - collector
       tags:
         - Authentifizierung
   /api/v2/autoren:
@@ -1672,8 +1834,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -1721,6 +1883,18 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: 'The order the returned list will appear in. Can be ascending
+            or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - description: One or more entity tags from the `etag` header of earlier responses.
             If one of them matches the current representation, the server responds
             with `304 Not Modified` and an empty body.
@@ -1860,11 +2034,428 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
+  /api/v2/dokument:
+    get:
+      description: Retrieves a Paginated list of documents from the Backend. Ordered
+        by zp_modifiziert
+      operationId: dokumente_get
+      parameters:
+        - in: header
+          name: if-modified-since
+          required: false
+          schema:
+            format: date-time
+            type:
+              - string
+              - 'null'
+        - description: Filter results to include only items updated on or after this
+            timestamp (inclusive lower bound)
+          in: query
+          name: since
+          required: false
+          schema:
+            format: date-time
+            type: string
+        - description: Filter results to include only items updated on or before this
+            timestamp (inclusive upper bound)
+          in: query
+          name: until
+          required: false
+          schema:
+            format: date-time
+            type: string
+        - description: Page number for paginated results. Starts at 1.
+          in: query
+          name: page
+          required: false
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+        - description: Number of items to return per page. Maximum value is capped
+            at server-defined limit.
+          in: query
+          name: per_page
+          required: false
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+        - description: The order the returned list will appear in. Can be ascending
+            or descending
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
+        - in: query
+          name: format
+          required: false
+          schema:
+            $ref: '#/components/schemas/DokumentFormat'
+        - description: One or more entity tags from the `etag` header of earlier responses.
+            If one of them matches the current representation, the server responds
+            with `304 Not Modified` and an empty body.
+          in: header
+          name: if-none-match
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - items:
+                      description: 'A document. Could be a protocol, a Drucksache,
+                        a statement, ...
+
+                        For different objects, only certain properties are optional,
+                        which is a known design flaw.
+
+                        A Stellungnahme must contain `meinung`, a Gesetzentwurf contains
+                        `Vorwort`.
+
+                        Since documents can become quite large, they are returned
+                        by the server as just their `api_id` in lists'
+                      properties:
+                        api_id:
+                          description: optional, here for future references. Is generated
+                            by the server. If you set it use UUID version 5 with your
+                            collector id as namespace
+                          format: uuid
+                          type:
+                            - string
+                            - 'null'
+                        autoren:
+                          description: List of authors of the document. Could be a
+                            person, organisation or a parliamentary body
+                          items:
+                            $ref: '#/components/schemas/Autor'
+                          type: array
+                        drucksnr:
+                          type:
+                            - string
+                            - 'null'
+                        hash:
+                          $ref: '#/components/schemas/HashWrapper'
+                          description: corresponds to sha256+bytes, here for backwards
+                            compatibility
+                        kurztitel:
+                          description: Brief, Summarized, layman-readable title of
+                            the document
+                          type:
+                            - string
+                            - 'null'
+                        link:
+                          format: uri
+                          type: string
+                        meinung:
+                          description: 'General opinion of the gremium about the Document
+
+                            Stellungnahme:       1=very bad, 5=very good
+
+                            Beschlussempfehlung: 1=rejection recommended, 2-4=accept
+                            in changed form, 5=acceptence recommended'
+                          format: int32
+                          maximum: 5
+                          minimum: 1
+                          type:
+                            - integer
+                            - 'null'
+                        schlagworte:
+                          description: Keywords associated with this document
+                          items:
+                            type: string
+                          type: array
+                        subdoc_id:
+                          description: 'If a document contains more than one semantically
+                            closed document (x opinions in a collected file for example)
+
+                            this denotes the index of the sub-file in question. They
+                            can potentially share a hash.'
+                          format: int32
+                          minimum: 0
+                          type:
+                            - integer
+                            - 'null'
+                        titel:
+                          description: Official Title of the Document
+                          type: string
+                        touched_by:
+                          description: list of scraper uuids / key database ids that
+                            have touched this object
+                          items:
+                            $ref: '#/components/schemas/TouchedByInner'
+                          type: array
+                        typ:
+                          $ref: '#/components/schemas/Doktyp'
+                        volltext:
+                          description: Full text of the document, possibly normalized
+                          type: string
+                        vorwort:
+                          description: Preamble, synopsys or statement of intent
+                          type:
+                            - string
+                            - 'null'
+                        zp_erstellt:
+                          description: Protocol of the session on 7.3., *created on
+                            8.3.* modified on 9.3.
+                          format: date-time
+                          type:
+                            - string
+                            - 'null'
+                        zp_modifiziert:
+                          description: Protocol of the session on 7.3., created on
+                            8.3. *modified on 9.3*.
+                          format: date-time
+                          type: string
+                        zp_referenz:
+                          description: Protocol of the *session on 7.3.*, created
+                            on 8.3. modified on 9.3.
+                          format: date-time
+                          type: string
+                        zusammenfassung:
+                          oneOf:
+                            - $ref: '#/components/schemas/ZusammenfassungWrapper'
+                              description: Summary of the document's contents
+                            - type: 'null'
+                      required:
+                        - typ
+                        - titel
+                        - volltext
+                        - link
+                        - hash
+                        - autoren
+                      type: object
+                    type: array
+                  - items:
+                      properties:
+                        alephUrl:
+                          type: string
+                        author:
+                          type: string
+                        authoredAt:
+                          format: date-time
+                          type: string
+                        bodyText:
+                          type: string
+                        companiesMentioned:
+                          items:
+                            type: string
+                          type: array
+                        contentHash:
+                          type: string
+                        country:
+                          type: string
+                        crawler:
+                          type: string
+                        createdAt:
+                          format: date-time
+                          type: string
+                        date:
+                          format: date-time
+                          type: string
+                        description:
+                          type: string
+                        emailMentioned:
+                          items:
+                            type: string
+                          type: array
+                        encoding:
+                          type: string
+                        extension:
+                          type:
+                            - string
+                            - 'null'
+                        fileName:
+                          type:
+                            - string
+                            - 'null'
+                        fileSize:
+                          minimum: 0
+                          type: integer
+                        generator:
+                          type:
+                            - string
+                            - 'null'
+                        ibanMentioned:
+                          items:
+                            type: string
+                          type: array
+                        ipMentioned:
+                          items:
+                            type: string
+                          type: array
+                        keywords:
+                          items:
+                            type: string
+                          type: array
+                        language:
+                          type: string
+                        locationMentioned:
+                          items:
+                            type: string
+                          type: array
+                        mimeType:
+                          $ref: '#/components/schemas/Mime'
+                        modifiedAt:
+                          format: date-time
+                          type: string
+                        namesMentioned:
+                          items:
+                            type: string
+                          type: array
+                        pages:
+                          items:
+                            $ref: '#/components/schemas/FTMDokumentPages'
+                          type: array
+                        parent:
+                          type:
+                            - string
+                            - 'null'
+                        pdfHash:
+                          type: string
+                        peopleMentioned:
+                          items:
+                            type: string
+                          type: array
+                        phoneMentioned:
+                          items:
+                            type: string
+                          type: array
+                        program:
+                          type: string
+                        publishedAt:
+                          format: date-time
+                          type: string
+                        publisher:
+                          type: string
+                        publisherUrl:
+                          type: string
+                        retrievedAt:
+                          format: date-time
+                          type: string
+                        sourceUrl:
+                          type: string
+                        summary:
+                          type: string
+                        title:
+                          type:
+                            - string
+                            - 'null'
+                        topics:
+                          items:
+                            type: string
+                          type: array
+                        wikidataId:
+                          type: string
+                      required:
+                        - mimeType
+                        - pdfHash
+                        - pages
+                        - contentHash
+                        - author
+                        - crawler
+                        - fileSize
+                        - encoding
+                        - bodyText
+                        - language
+                        - date
+                        - authoredAt
+                        - createdAt
+                        - modifiedAt
+                        - retrievedAt
+                        - publishedAt
+                        - country
+                        - summary
+                        - description
+                        - sourceUrl
+                        - publisher
+                        - publisherUrl
+                        - alephUrl
+                        - wikidataId
+                        - keywords
+                        - topics
+                        - program
+                        - namesMentioned
+                        - peopleMentioned
+                        - companiesMentioned
+                        - ibanMentioned
+                        - ipMentioned
+                        - locationMentioned
+                        - phoneMentioned
+                        - emailMentioned
+                      type: object
+                    type: array
+          description: Ok
+          headers:
+            etag:
+              description: Strong entity tag of the returned representation. It is
+                specific to the content coding of the response.
+              schema:
+                type: string
+            link:
+              schema:
+                description: "Used for pagination. \n        Contains links to the\
+                  \ first, previous, next, and last pages of results.\n        Format\
+                  \ follows RFC 5988 Web Linking standard."
+                example: <https://api.example.com/resources?page=3&per_page=20>; rel="next",
+                  <https://api.example.com/resources?page=5&per_page=20>; rel="last",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="first",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="prev"
+                type: string
+            x-page:
+              schema:
+                description: Current page number
+                format: int32
+                minimum: 0
+                type: integer
+            x-per-page:
+              schema:
+                description: Number of items per page
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-count:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-pages:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
+        '204':
+          description: No Content
+        '304':
+          description: Not Modified
+          headers:
+            etag:
+              description: Strong entity tag of the returned representation. It is
+                specific to the content coding of the response.
+              schema:
+                type: string
+        '400':
+          description: Bad Request
+        '500':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Error
+      tags:
+        - Miscellaneous
+        - Unauthorisiert
   /api/v2/dokument/{api_id}:
     delete:
       description: Administrative endpoint to remove a document from the system. This
@@ -1896,8 +2487,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -2014,8 +2605,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -2050,6 +2641,18 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: 'The order the returned list will appear in. Can be ascending
+            or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - description: Name of the enumeration type to update values for
           in: path
           name: name
@@ -2174,8 +2777,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -2212,8 +2815,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -2262,8 +2865,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -2314,6 +2917,18 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: 'The order the returned list will appear in. Can be ascending
+            or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - description: One or more entity tags from the `etag` header of earlier responses.
             If one of them matches the current representation, the server responds
             with `304 Not Modified` and an empty body.
@@ -2448,8 +3063,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Miscellaneous
         - Data-Administration
@@ -2540,6 +3155,18 @@ paths:
             format: int32
             minimum: 0
             type: integer
+        - description: 'The order the returned list will appear in. Can be ascending
+            or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - in: header
           name: if-modified-since
           required: false
@@ -2568,48 +3195,115 @@ paths:
           content:
             application/json:
               schema:
-                properties:
-                  body:
-                    items:
-                      $ref: '#/components/schemas/Sitzung'
-                    type: array
-                  link:
-                    type: string
-                  x_page:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_per_page:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_total_count:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_total_pages:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                required:
-                  - body
-                  - x_page
-                  - x_per_page
-                  - x_total_count
-                  - x_total_pages
-                  - link
-                type: object
-          description: Successful Response
+                items:
+                  description: 'plenary session, committee session or committee hearing.
+
+                    A session is a hearing if experts are invited.'
+                  properties:
+                    api_id:
+                      description: 'optional, here for future references. Is generated
+                        by the server.
+
+                        If you set it use UUID version 5 with your collector id as
+                        namespace'
+                      format: uuid
+                      type:
+                        - string
+                        - 'null'
+                    dokumente:
+                      description: Announcements, agendas and changed/amended agendas
+                      items:
+                        $ref: '#/components/schemas/DokumentOrApiId'
+                      type: array
+                    experten:
+                      description: List of invited experts. if this is not null or
+                        empty, a session is a hearing.
+                      items:
+                        $ref: '#/components/schemas/Autor'
+                      type: array
+                    gremium:
+                      $ref: '#/components/schemas/Gremium'
+                    link:
+                      format: uri
+                      type:
+                        - string
+                        - 'null'
+                    nummer:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    public:
+                      type: boolean
+                    termin:
+                      format: date-time
+                      type: string
+                    titel:
+                      description: Title if applicable
+                      type:
+                        - string
+                        - 'null'
+                    tops:
+                      items:
+                        $ref: '#/components/schemas/Top'
+                      type: array
+                    touched_by:
+                      description: list of scraper uuids / key database ids that have
+                        touched this object
+                      items:
+                        $ref: '#/components/schemas/TouchedByInner'
+                      type: array
+                  required:
+                    - gremium
+                    - nummer
+                    - public
+                    - tops
+                  type: object
+                type: array
+          description: Ok
           headers:
             etag:
               description: Strong entity tag of the returned representation. It is
                 specific to the content coding of the response.
               schema:
                 type: string
+            link:
+              schema:
+                description: "Used for pagination. \n        Contains links to the\
+                  \ first, previous, next, and last pages of results.\n        Format\
+                  \ follows RFC 5988 Web Linking standard."
+                example: <https://api.example.com/resources?page=3&per_page=20>; rel="next",
+                  <https://api.example.com/resources?page=5&per_page=20>; rel="last",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="first",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="prev"
+                type: string
+            x-page:
+              schema:
+                description: Current page number
+                format: int32
+                minimum: 0
+                type: integer
+            x-per-page:
+              schema:
+                description: Number of items per page
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-count:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-pages:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
         '204':
           description: No Content
         '304':
-          description: Ressource was not modified
+          description: Not Modified
           headers:
             etag:
               description: Strong entity tag of the returned representation. It is
@@ -2617,15 +3311,13 @@ paths:
               schema:
                 type: string
         '400':
-          description: Malformed Request
-        '416':
-          description: Requested page is out of range
+          description: Bad Request
         '500':
           content:
             text/plain:
               schema:
                 type: string
-          description: Internal Server Error
+          description: Error
       tags:
         - Sitzung
         - Unauthorisiert
@@ -2650,6 +3342,35 @@ paths:
           schema:
             format: date
             type: string
+        - description: Page number for paginated results. Starts at 1.
+          in: query
+          name: page
+          required: false
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+        - description: Number of items to return per page. Maximum value is capped
+            at server-defined limit.
+          in: query
+          name: per_page
+          required: false
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+        - description: 'The order the returned list will appear in. Can be ascending
+            or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
+          in: query
+          name: order
+          required: false
+          schema:
+            $ref: '#/components/schemas/ListOrder'
         - in: header
           name: if-modified-since
           required: false
@@ -2678,48 +3399,115 @@ paths:
           content:
             application/json:
               schema:
-                properties:
-                  body:
-                    items:
-                      $ref: '#/components/schemas/Sitzung'
-                    type: array
-                  link:
-                    type: string
-                  x_page:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_per_page:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_total_count:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_total_pages:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                required:
-                  - body
-                  - x_page
-                  - x_per_page
-                  - x_total_count
-                  - x_total_pages
-                  - link
-                type: object
-          description: Successful Response
+                items:
+                  description: 'plenary session, committee session or committee hearing.
+
+                    A session is a hearing if experts are invited.'
+                  properties:
+                    api_id:
+                      description: 'optional, here for future references. Is generated
+                        by the server.
+
+                        If you set it use UUID version 5 with your collector id as
+                        namespace'
+                      format: uuid
+                      type:
+                        - string
+                        - 'null'
+                    dokumente:
+                      description: Announcements, agendas and changed/amended agendas
+                      items:
+                        $ref: '#/components/schemas/DokumentOrApiId'
+                      type: array
+                    experten:
+                      description: List of invited experts. if this is not null or
+                        empty, a session is a hearing.
+                      items:
+                        $ref: '#/components/schemas/Autor'
+                      type: array
+                    gremium:
+                      $ref: '#/components/schemas/Gremium'
+                    link:
+                      format: uri
+                      type:
+                        - string
+                        - 'null'
+                    nummer:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    public:
+                      type: boolean
+                    termin:
+                      format: date-time
+                      type: string
+                    titel:
+                      description: Title if applicable
+                      type:
+                        - string
+                        - 'null'
+                    tops:
+                      items:
+                        $ref: '#/components/schemas/Top'
+                      type: array
+                    touched_by:
+                      description: list of scraper uuids / key database ids that have
+                        touched this object
+                      items:
+                        $ref: '#/components/schemas/TouchedByInner'
+                      type: array
+                  required:
+                    - gremium
+                    - nummer
+                    - public
+                    - tops
+                  type: object
+                type: array
+          description: Ok
           headers:
             etag:
               description: Strong entity tag of the returned representation. It is
                 specific to the content coding of the response.
               schema:
                 type: string
+            link:
+              schema:
+                description: "Used for pagination. \n        Contains links to the\
+                  \ first, previous, next, and last pages of results.\n        Format\
+                  \ follows RFC 5988 Web Linking standard."
+                example: <https://api.example.com/resources?page=3&per_page=20>; rel="next",
+                  <https://api.example.com/resources?page=5&per_page=20>; rel="last",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="first",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="prev"
+                type: string
+            x-page:
+              schema:
+                description: Current page number
+                format: int32
+                minimum: 0
+                type: integer
+            x-per-page:
+              schema:
+                description: Number of items per page
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-count:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-pages:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
         '204':
           description: No Content
         '304':
-          description: Ressource was not modified
+          description: Not Modified
           headers:
             etag:
               description: Strong entity tag of the returned representation. It is
@@ -2727,15 +3515,13 @@ paths:
               schema:
                 type: string
         '400':
-          description: Malformed Request
-        '416':
-          description: Requested page is out of range
+          description: Bad Request
         '500':
           content:
             text/plain:
               schema:
                 type: string
-          description: Internal Server Error
+          description: Error
       tags:
         - Sitzung
         - Unauthorisiert
@@ -2798,12 +3584,65 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - collector
-            - admin
             - keyadder
+            - admin
+            - collector
       tags:
         - Sitzung
         - Collector-Schnittstellen
+  /api/v2/ping:
+    get:
+      description: Just does a round trip with minimal response
+      operationId: ping
+      parameters:
+        - description: Time of ping as milliseconds since epoch
+          in: query
+          name: t
+          required: false
+          schema:
+            exclusiveMinimum: 0
+            format: double
+            type: number
+        - description: One or more entity tags from the `etag` header of earlier responses.
+            If one of them matches the current representation, the server responds
+            with `304 Not Modified` and an empty body.
+          in: header
+          name: if-none-match
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful Response
+          headers:
+            etag:
+              description: Strong entity tag of the returned representation. It is
+                specific to the content coding of the response.
+              schema:
+                type: string
+        '304':
+          description: Not Modified
+          headers:
+            etag:
+              description: Strong entity tag of the returned representation. It is
+                specific to the content coding of the response.
+              schema:
+                type: string
+        '400':
+          description: Malformed Request
+        '500':
+          description: Internal Server Error
+      summary: 'Ping - GET /ping
+
+        Endpoint for doing a roundtrip with a minimal response to see if the server
+        is alive
+
+        # Errors
+
+        Can fail if the optional time argument is not a valid unix timestamp or otherwise
+        malformed.'
+      tags:
+        - Unauthorisiert
   /api/v2/sitzung:
     get:
       description: Retrieves a filterable list of parliamentary sessions. Returns
@@ -2827,23 +3666,6 @@ paths:
           schema:
             format: date-time
             type: string
-        - description: Page number for paginated results. Starts at 1.
-          in: query
-          name: page
-          required: false
-          schema:
-            format: int32
-            minimum: 0
-            type: integer
-        - description: Number of items to return per page. Maximum value is capped
-            at server-defined limit.
-          in: query
-          name: per_page
-          required: false
-          schema:
-            format: int32
-            minimum: 0
-            type: integer
         - description: Filter by parliament code. Returns only items related to the
             specified parliament (e.g., 'BT' for Bundestag).
           in: query
@@ -2883,8 +3705,30 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/Vorgangstyp'
-        - description: The order the returned list will appear in. Can be ascending
+        - description: Page number for paginated results. Starts at 1.
+          in: query
+          name: page
+          required: false
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+        - description: Number of items to return per page. Maximum value is capped
+            at server-defined limit.
+          in: query
+          name: per_page
+          required: false
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+        - description: 'The order the returned list will appear in. Can be ascending
             or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
           in: query
           name: order
           required: false
@@ -2918,48 +3762,115 @@ paths:
           content:
             application/json:
               schema:
-                properties:
-                  body:
-                    items:
-                      $ref: '#/components/schemas/Sitzung'
-                    type: array
-                  link:
-                    type: string
-                  x_page:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_per_page:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_total_count:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  x_total_pages:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                required:
-                  - body
-                  - x_page
-                  - x_per_page
-                  - x_total_count
-                  - x_total_pages
-                  - link
-                type: object
-          description: Successful Response
+                items:
+                  description: 'plenary session, committee session or committee hearing.
+
+                    A session is a hearing if experts are invited.'
+                  properties:
+                    api_id:
+                      description: 'optional, here for future references. Is generated
+                        by the server.
+
+                        If you set it use UUID version 5 with your collector id as
+                        namespace'
+                      format: uuid
+                      type:
+                        - string
+                        - 'null'
+                    dokumente:
+                      description: Announcements, agendas and changed/amended agendas
+                      items:
+                        $ref: '#/components/schemas/DokumentOrApiId'
+                      type: array
+                    experten:
+                      description: List of invited experts. if this is not null or
+                        empty, a session is a hearing.
+                      items:
+                        $ref: '#/components/schemas/Autor'
+                      type: array
+                    gremium:
+                      $ref: '#/components/schemas/Gremium'
+                    link:
+                      format: uri
+                      type:
+                        - string
+                        - 'null'
+                    nummer:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    public:
+                      type: boolean
+                    termin:
+                      format: date-time
+                      type: string
+                    titel:
+                      description: Title if applicable
+                      type:
+                        - string
+                        - 'null'
+                    tops:
+                      items:
+                        $ref: '#/components/schemas/Top'
+                      type: array
+                    touched_by:
+                      description: list of scraper uuids / key database ids that have
+                        touched this object
+                      items:
+                        $ref: '#/components/schemas/TouchedByInner'
+                      type: array
+                  required:
+                    - gremium
+                    - nummer
+                    - public
+                    - tops
+                  type: object
+                type: array
+          description: Ok
           headers:
             etag:
               description: Strong entity tag of the returned representation. It is
                 specific to the content coding of the response.
               schema:
                 type: string
+            link:
+              schema:
+                description: "Used for pagination. \n        Contains links to the\
+                  \ first, previous, next, and last pages of results.\n        Format\
+                  \ follows RFC 5988 Web Linking standard."
+                example: <https://api.example.com/resources?page=3&per_page=20>; rel="next",
+                  <https://api.example.com/resources?page=5&per_page=20>; rel="last",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="first",
+                  <https://api.example.com/resources?page=1&per_page=20>; rel="prev"
+                type: string
+            x-page:
+              schema:
+                description: Current page number
+                format: int32
+                minimum: 0
+                type: integer
+            x-per-page:
+              schema:
+                description: Number of items per page
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-count:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
+            x-total-pages:
+              schema:
+                description: Total number of pages available
+                format: int32
+                minimum: 0
+                type: integer
         '204':
           description: No Content
         '304':
-          description: Ressource was not modified
+          description: Not Modified
           headers:
             etag:
               description: Strong entity tag of the returned representation. It is
@@ -2967,15 +3878,13 @@ paths:
               schema:
                 type: string
         '400':
-          description: Malformed Request
-        '416':
-          description: Requested page is out of range
+          description: Bad Request
         '500':
           content:
             text/plain:
               schema:
                 type: string
-          description: Internal Server Error
+          description: Error
       summary: Get Sitzung objects by filters
       tags:
         - Sitzung
@@ -3010,8 +3919,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Sitzung
         - Data-Administration
@@ -3130,11 +4039,61 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Sitzung
         - Data-Administration
+  /api/v2/status:
+    get:
+      description: Retrieves the current status of the API
+      operationId: status
+      parameters:
+        - description: One or more entity tags from the `etag` header of earlier responses.
+            If one of them matches the current representation, the server responds
+            with `304 Not Modified` and an empty body.
+          in: header
+          name: if-none-match
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: API is running
+          headers:
+            etag:
+              description: Strong entity tag of the returned representation. It is
+                specific to the content coding of the response.
+              schema:
+                type: string
+        '304':
+          description: Not Modified
+          headers:
+            etag:
+              description: Strong entity tag of the returned representation. It is
+                specific to the content coding of the response.
+              schema:
+                type: string
+        '500':
+          description: API is not running
+      summary: 'Status - GET /status
+
+        Returns a string with some interesting infos about the versions of software
+        and spec this
+
+        specific instance of the backend is running on
+
+        # Errors
+
+        Can fail if the body is built incorrectly. In the future will fail with a
+        better / more
+
+        meaningful error message if the server is in some kind of failure state.'
+      tags:
+        - Unauthorisiert
   /api/v2/vorgang:
     delete:
       description: Administrative endpoint to delete Vorgang objects from the system
@@ -3214,30 +4173,6 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/Vorgangstyp'
-        - description: Page number for paginated results. Starts at 1.
-          in: query
-          name: page
-          required: false
-          schema:
-            format: int32
-            minimum: 0
-            type: integer
-        - description: Number of items to return per page. Maximum value is capped
-            at server-defined limit.
-          in: query
-          name: per_page
-          required: false
-          schema:
-            format: int32
-            minimum: 0
-            type: integer
-        - description: The order the returned list will appear in. Can be ascending
-            or descending
-          in: query
-          name: order
-          required: false
-          schema:
-            $ref: '#/components/schemas/ListOrder'
       responses:
         '204':
           description: No Content
@@ -3255,8 +4190,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Vorgang
         - Data-Administration
@@ -3355,8 +4290,13 @@ paths:
             format: int32
             minimum: 0
             type: integer
-        - description: The order the returned list will appear in. Can be ascending
+        - description: 'The order the returned list will appear in. Can be ascending
             or descending
+
+            NOTE that this does not guarantee by which criterion the list is sorted,
+            only that the
+
+            order is reversible'
           in: query
           name: order
           required: false
@@ -3627,9 +4567,9 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - collector
-            - admin
             - keyadder
+            - admin
+            - collector
       tags:
         - Vorgang
         - Collector-Schnittstellen
@@ -3663,8 +4603,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Vorgang
         - Data-Administration
@@ -3783,8 +4723,8 @@ paths:
           description: Internal Server Error
       security:
         - apiKey:
-            - admin
             - keyadder
+            - admin
       tags:
         - Vorgang
         - Data-Administration

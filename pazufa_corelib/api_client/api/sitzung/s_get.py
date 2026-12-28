@@ -9,7 +9,7 @@ from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.list_order import ListOrder
 from ...models.parlament import Parlament
-from ...models.s_get_response_200 import SGetResponse200
+from ...models.s_get_response_200_item import SGetResponse200Item
 from ...models.vorgangstyp import Vorgangstyp
 from ...types import UNSET, Response, Unset
 
@@ -18,13 +18,13 @@ def _get_kwargs(
     *,
     since: datetime.datetime | Unset = UNSET,
     until: datetime.datetime | Unset = UNSET,
-    page: int | Unset = UNSET,
-    per_page: int | Unset = UNSET,
     p: Parlament | Unset = UNSET,
     wp: int | Unset = UNSET,
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    page: int | Unset = UNSET,
+    per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
@@ -49,10 +49,6 @@ def _get_kwargs(
         json_until = until.isoformat()
     params["until"] = json_until
 
-    params["page"] = page
-
-    params["per_page"] = per_page
-
     json_p: str | Unset = UNSET
     if not isinstance(p, Unset):
         json_p = p.value
@@ -73,6 +69,10 @@ def _get_kwargs(
         json_vgtyp = vgtyp.value
 
     params["vgtyp"] = json_vgtyp
+
+    params["page"] = page
+
+    params["per_page"] = per_page
 
     json_order: str | Unset = UNSET
     if not isinstance(order, Unset):
@@ -96,9 +96,14 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Any | SGetResponse200 | str | None:
+) -> Any | list[SGetResponse200Item] | str | None:
     if response.status_code == 200:
-        response_200 = SGetResponse200.from_dict(response.json())
+        response_200 = []
+        _response_200 = response.json()
+        for response_200_item_data in _response_200:
+            response_200_item = SGetResponse200Item.from_dict(response_200_item_data)
+
+            response_200.append(response_200_item)
 
         return response_200
 
@@ -114,10 +119,6 @@ def _parse_response(
         response_400 = cast(Any, None)
         return response_400
 
-    if response.status_code == 416:
-        response_416 = cast(Any, None)
-        return response_416
-
     if response.status_code == 500:
         response_500 = response.text
         return response_500
@@ -130,7 +131,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[Any | SGetResponse200 | str]:
+) -> Response[Any | list[SGetResponse200Item] | str]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -144,18 +145,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     since: datetime.datetime | Unset = UNSET,
     until: datetime.datetime | Unset = UNSET,
-    page: int | Unset = UNSET,
-    per_page: int | Unset = UNSET,
     p: Parlament | Unset = UNSET,
     wp: int | Unset = UNSET,
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    page: int | Unset = UNSET,
+    per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Response[Any | SGetResponse200 | str]:
+) -> Response[Any | list[SGetResponse200Item] | str]:
     """Get Sitzung objects by filters
 
      Retrieves a filterable list of parliamentary sessions. Returns up to 64 sessions per request, which
@@ -164,8 +165,6 @@ def sync_detailed(
     Args:
         since (datetime.datetime | Unset):
         until (datetime.datetime | Unset):
-        page (int | Unset):
-        per_page (int | Unset):
         p (Parlament | Unset): Enumeration of parliaments or similar bodies in germany. The naming
             adheres to ISO 3166-2:DE
         wp (int | Unset):
@@ -173,6 +172,8 @@ def sync_detailed(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        page (int | Unset):
+        per_page (int | Unset):
         order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
@@ -183,19 +184,19 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | SGetResponse200 | str]
+        Response[Any | list[SGetResponse200Item] | str]
     """
 
     kwargs = _get_kwargs(
         since=since,
         until=until,
-        page=page,
-        per_page=per_page,
         p=p,
         wp=wp,
         gr=gr,
         vgid=vgid,
         vgtyp=vgtyp,
+        page=page,
+        per_page=per_page,
         order=order,
         expand=expand,
         if_modified_since=if_modified_since,
@@ -214,18 +215,18 @@ def sync(
     client: AuthenticatedClient | Client,
     since: datetime.datetime | Unset = UNSET,
     until: datetime.datetime | Unset = UNSET,
-    page: int | Unset = UNSET,
-    per_page: int | Unset = UNSET,
     p: Parlament | Unset = UNSET,
     wp: int | Unset = UNSET,
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    page: int | Unset = UNSET,
+    per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Any | SGetResponse200 | str | None:
+) -> Any | list[SGetResponse200Item] | str | None:
     """Get Sitzung objects by filters
 
      Retrieves a filterable list of parliamentary sessions. Returns up to 64 sessions per request, which
@@ -234,8 +235,6 @@ def sync(
     Args:
         since (datetime.datetime | Unset):
         until (datetime.datetime | Unset):
-        page (int | Unset):
-        per_page (int | Unset):
         p (Parlament | Unset): Enumeration of parliaments or similar bodies in germany. The naming
             adheres to ISO 3166-2:DE
         wp (int | Unset):
@@ -243,6 +242,8 @@ def sync(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        page (int | Unset):
+        per_page (int | Unset):
         order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
@@ -253,20 +254,20 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | SGetResponse200 | str
+        Any | list[SGetResponse200Item] | str
     """
 
     return sync_detailed(
         client=client,
         since=since,
         until=until,
-        page=page,
-        per_page=per_page,
         p=p,
         wp=wp,
         gr=gr,
         vgid=vgid,
         vgtyp=vgtyp,
+        page=page,
+        per_page=per_page,
         order=order,
         expand=expand,
         if_modified_since=if_modified_since,
@@ -279,18 +280,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     since: datetime.datetime | Unset = UNSET,
     until: datetime.datetime | Unset = UNSET,
-    page: int | Unset = UNSET,
-    per_page: int | Unset = UNSET,
     p: Parlament | Unset = UNSET,
     wp: int | Unset = UNSET,
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    page: int | Unset = UNSET,
+    per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Response[Any | SGetResponse200 | str]:
+) -> Response[Any | list[SGetResponse200Item] | str]:
     """Get Sitzung objects by filters
 
      Retrieves a filterable list of parliamentary sessions. Returns up to 64 sessions per request, which
@@ -299,8 +300,6 @@ async def asyncio_detailed(
     Args:
         since (datetime.datetime | Unset):
         until (datetime.datetime | Unset):
-        page (int | Unset):
-        per_page (int | Unset):
         p (Parlament | Unset): Enumeration of parliaments or similar bodies in germany. The naming
             adheres to ISO 3166-2:DE
         wp (int | Unset):
@@ -308,6 +307,8 @@ async def asyncio_detailed(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        page (int | Unset):
+        per_page (int | Unset):
         order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
@@ -318,19 +319,19 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | SGetResponse200 | str]
+        Response[Any | list[SGetResponse200Item] | str]
     """
 
     kwargs = _get_kwargs(
         since=since,
         until=until,
-        page=page,
-        per_page=per_page,
         p=p,
         wp=wp,
         gr=gr,
         vgid=vgid,
         vgtyp=vgtyp,
+        page=page,
+        per_page=per_page,
         order=order,
         expand=expand,
         if_modified_since=if_modified_since,
@@ -347,18 +348,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     since: datetime.datetime | Unset = UNSET,
     until: datetime.datetime | Unset = UNSET,
-    page: int | Unset = UNSET,
-    per_page: int | Unset = UNSET,
     p: Parlament | Unset = UNSET,
     wp: int | Unset = UNSET,
     gr: str | Unset = UNSET,
     vgid: UUID | Unset = UNSET,
     vgtyp: Vorgangstyp | Unset = UNSET,
+    page: int | Unset = UNSET,
+    per_page: int | Unset = UNSET,
     order: ListOrder | Unset = UNSET,
     expand: bool | Unset = UNSET,
     if_modified_since: None | str | Unset = UNSET,
     if_none_match: str | Unset = UNSET,
-) -> Any | SGetResponse200 | str | None:
+) -> Any | list[SGetResponse200Item] | str | None:
     """Get Sitzung objects by filters
 
      Retrieves a filterable list of parliamentary sessions. Returns up to 64 sessions per request, which
@@ -367,8 +368,6 @@ async def asyncio(
     Args:
         since (datetime.datetime | Unset):
         until (datetime.datetime | Unset):
-        page (int | Unset):
-        per_page (int | Unset):
         p (Parlament | Unset): Enumeration of parliaments or similar bodies in germany. The naming
             adheres to ISO 3166-2:DE
         wp (int | Unset):
@@ -376,6 +375,8 @@ async def asyncio(
         vgid (UUID | Unset):
         vgtyp (Vorgangstyp | Unset): The legislative Track we are on. Together with a parliament,
             this tells us about the possible stations that can occurr within
+        page (int | Unset):
+        per_page (int | Unset):
         order (ListOrder | Unset):
         expand (bool | Unset):
         if_modified_since (None | str | Unset):
@@ -386,7 +387,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | SGetResponse200 | str
+        Any | list[SGetResponse200Item] | str
     """
 
     return (
@@ -394,13 +395,13 @@ async def asyncio(
             client=client,
             since=since,
             until=until,
-            page=page,
-            per_page=per_page,
             p=p,
             wp=wp,
             gr=gr,
             vgid=vgid,
             vgtyp=vgtyp,
+            page=page,
+            per_page=per_page,
             order=order,
             expand=expand,
             if_modified_since=if_modified_since,
