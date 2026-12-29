@@ -1,7 +1,7 @@
 """Tests for API client helpers."""
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -9,14 +9,22 @@ from pydantic import ValidationError
 
 from pazufa_corelib.api_helpers import (
     FutureStationError,
+    MissingDateError,
+    PastSitzungstagError,
+    UploadValidationError,
     format_if_modified_since,
     validate_for_upload,
+    validate_sitzungstag_for_upload,
 )
 from pazufa_corelib.api_model import (
+    Doktyp,
+    Dokument,
     Gremium,
     Parlament,
+    Sitzung,
     Station,
     Stationstyp,
+    Top,
     Vorgang,
     Vorgangstyp,
 )
@@ -161,13 +169,172 @@ def test_downloaded_past_station_still_parses() -> None:
     assert station.zp_start.year == 2020
 
 
-def test_upload_ignores_station_without_zp_start() -> None:
-    """``zp_start`` is optional since spec 0.2.9; no start cannot be in the future."""
-    validate_for_upload(_vorgang(None, NOW - timedelta(days=1)), now=NOW)
+# ---------------------------------------------------------------------------
+# validate_for_upload — missing dates
+# ---------------------------------------------------------------------------
 
 
-def test_upload_reports_future_station_next_to_one_without_zp_start() -> None:
-    future = NOW + timedelta(days=1)
-    with pytest.raises(FutureStationError) as exc_info:
-        validate_for_upload(_vorgang(None, future), now=NOW)
-    assert [s.zp_start for s in exc_info.value.stationen] == [future]
+def _dokument(
+    zp_modifiziert: datetime | None = NOW, zp_referenz: datetime | None = NOW
+) -> Dokument:
+    return Dokument(
+        autoren=[],
+        hash="a" * 64,
+        link="https://example.com/dokument.pdf",
+        titel="Drucksache",
+        typ=Doktyp.entwurf,
+        volltext="Text",
+        zp_modifiziert=zp_modifiziert,
+        zp_referenz=zp_referenz,
+    )
+
+
+def test_upload_rejects_station_without_zp_start() -> None:
+    vorgang = _vorgang(NOW, None)
+    with pytest.raises(MissingDateError) as exc_info:
+        validate_for_upload(vorgang, now=NOW)
+
+    (missing,) = exc_info.value.missing
+    assert str(missing) == "stationen[1].zp_start"
+    assert missing.obj is vorgang.stationen[1]
+
+
+def test_upload_reports_all_missing_dates_at_once() -> None:
+    vorgang = _vorgang(None)
+    station = vorgang.stationen[0]
+    station.dokumente = [_dokument(), _dokument(zp_referenz=None)]
+    station.stellungnahmen = [_dokument(zp_modifiziert=None, zp_referenz=None)]
+
+    with pytest.raises(MissingDateError) as exc_info:
+        validate_for_upload(vorgang, now=NOW)
+
+    expected = [
+        "stationen[0].zp_start",
+        "stationen[0].dokumente[1].zp_referenz",
+        "stationen[0].stellungnahmen[0].zp_modifiziert",
+        "stationen[0].stellungnahmen[0].zp_referenz",
+    ]
+    assert [str(m) for m in exc_info.value.missing] == expected
+    assert all(path in str(exc_info.value) for path in expected)
+
+
+def test_upload_accepts_dokumente_with_dates_and_bare_api_ids() -> None:
+    """``zp_erstellt`` stays optional, and an api id has no dates to check."""
+    vorgang = _vorgang(NOW)
+    vorgang.stationen[0].dokumente = [_dokument(), uuid4()]
+    validate_for_upload(vorgang, now=NOW)
+
+
+def test_upload_reports_missing_dates_before_future_stationen() -> None:
+    with pytest.raises(MissingDateError):
+        validate_for_upload(_vorgang(None, NOW + timedelta(days=1)), now=NOW)
+
+
+def test_upload_logs_missing_dates(caplog: pytest.LogCaptureFixture) -> None:
+    vorgang = _vorgang(None)
+    with caplog.at_level(logging.WARNING, logger=HELPERS_LOGGER):
+        with pytest.raises(MissingDateError):
+            validate_for_upload(vorgang, now=NOW)
+    assert str(vorgang.api_id) in caplog.text
+    assert "stationen[0].zp_start" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# validate_sitzungstag_for_upload
+# ---------------------------------------------------------------------------
+
+TODAY = NOW.date()
+
+
+def _sitzung(
+    termin: datetime | None = NOW, parlament: Parlament = Parlament.BW
+) -> Sitzung:
+    return Sitzung(
+        gremium=Gremium(name="Plenum", parlament=parlament, wahlperiode=17),
+        nummer=1,
+        public=True,
+        termin=termin,
+        tops=[],
+    )
+
+
+def test_sitzungstag_accepts_all_sitzungen_of_the_day() -> None:
+    midnight = datetime(2026, 11, 12, tzinfo=timezone.utc)
+    validate_sitzungstag_for_upload(
+        Parlament.BW, TODAY, [_sitzung(midnight), _sitzung()], now=NOW
+    )
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 30])
+def test_sitzungstag_accepts_yesterday_and_later(offset: int) -> None:
+    shift = timedelta(days=offset)
+    validate_sitzungstag_for_upload(
+        Parlament.BW, TODAY + shift, [_sitzung(NOW + shift)], now=NOW
+    )
+
+
+def test_sitzungstag_rejects_days_before_yesterday() -> None:
+    datum = TODAY - timedelta(days=2)
+    with pytest.raises(PastSitzungstagError) as exc_info:
+        validate_sitzungstag_for_upload(
+            Parlament.BW, datum, [_sitzung(NOW - timedelta(days=2))], now=NOW
+        )
+    assert exc_info.value.datum == datum
+    assert exc_info.value.earliest == TODAY - timedelta(days=1)
+
+
+def test_sitzungstag_counts_yesterday_in_utc() -> None:
+    """00:30+02:00 on the 13th is still the 12th in UTC, so the 11th is accepted."""
+    now = datetime(2026, 11, 13, 0, 30, tzinfo=timezone(timedelta(hours=2)))
+    termin = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
+    validate_sitzungstag_for_upload(
+        Parlament.BW, date(2026, 11, 11), [_sitzung(termin)], now=now
+    )
+
+
+def test_sitzungstag_rejects_empty_list() -> None:
+    with pytest.raises(UploadValidationError, match="does not clear the day"):
+        validate_sitzungstag_for_upload(Parlament.BW, TODAY, [], now=NOW)
+
+
+def test_sitzungstag_reports_all_missing_dates_at_once() -> None:
+    sitzung = _sitzung(None)
+    sitzung.dokumente = [_dokument(zp_modifiziert=None)]
+    sitzung.tops = [
+        Top(nummer=1, titel="Ohne Dokumente"),
+        Top(nummer=2, titel="Mit", dokumente=[_dokument(zp_referenz=None)]),
+    ]
+    with pytest.raises(MissingDateError) as exc_info:
+        validate_sitzungstag_for_upload(
+            Parlament.BW, TODAY, [_sitzung(), sitzung], now=NOW
+        )
+    assert [str(m) for m in exc_info.value.missing] == [
+        "sitzungen[1].termin",
+        "sitzungen[1].dokumente[0].zp_modifiziert",
+        "sitzungen[1].tops[1].dokumente[0].zp_referenz",
+    ]
+
+
+def test_sitzungstag_rejects_other_parliament() -> None:
+    sitzungen = [_sitzung(), _sitzung(parlament=Parlament.BY)]
+    with pytest.raises(UploadValidationError, match=r"sitzungen\[1\] \(BY"):
+        validate_sitzungstag_for_upload(Parlament.BW, TODAY, sitzungen, now=NOW)
+
+
+def test_sitzungstag_compares_termin_in_utc() -> None:
+    """00:30+02:00 on the 12th is the 11th in UTC, which is how the backend counts."""
+    termin = datetime(2026, 11, 12, 0, 30, tzinfo=timezone(timedelta(hours=2)))
+    with pytest.raises(UploadValidationError, match=r"sitzungen\[0\]"):
+        validate_sitzungstag_for_upload(
+            Parlament.BW, TODAY, [_sitzung(termin)], now=NOW
+        )
+
+
+def test_sitzungstag_rejects_naive_now() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        validate_sitzungstag_for_upload(
+            Parlament.BW,
+            TODAY,
+            [_sitzung()],
+            now=datetime(2026, 1, 1),  # noqa: DTZ001  # naive datetime is the rejection case under test
+        )

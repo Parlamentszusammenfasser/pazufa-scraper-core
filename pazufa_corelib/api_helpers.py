@@ -12,11 +12,20 @@ must not apply when the same models are used to read data back.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from collections.abc import Iterable, Iterator, Sequence
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, NamedTuple
+from uuid import UUID
 
 if TYPE_CHECKING:
-    from pazufa_corelib.api_model import Station, Vorgang
+    from pazufa_corelib.api_model import (
+        Dokument,
+        DokumentOrApiId,
+        Parlament,
+        Sitzung,
+        Station,
+        Vorgang,
+    )
 
 LOGGER = logging.getLogger(__name__)
 
@@ -43,6 +52,56 @@ class FutureStationError(UploadValidationError):
         super().__init__(
             f"{len(stationen)} Station(en) start after {now.isoformat()} "
             f"(No-Past-Stations-Rule): zp_start {starts}"
+        )
+
+
+class MissingDate(NamedTuple):
+    """One date the backend would replace with 1970-01-01.
+
+    Attributes:
+        location: Path of the object, e.g. ``stationen[0].dokumente[1]``.
+        obj: The object without the date, so callers can fill it in or drop it.
+        field: Name of the empty field, e.g. ``zp_referenz``.
+    """
+
+    location: str
+    obj: Station | Dokument | Sitzung
+    field: str
+
+    def __str__(self) -> str:
+        """Return the full path of the field."""
+        return f"{self.location}.{self.field}"
+
+
+class MissingDateError(UploadValidationError):
+    """One or more dates are missing that the backend would store as 1970-01-01.
+
+    Attributes:
+        missing: Every missing date, in document order.
+    """
+
+    def __init__(self, missing: list[MissingDate]) -> None:
+        self.missing = missing
+        super().__init__(
+            f"{len(missing)} missing date(s), the backend would store 1970-01-01: "
+            + ", ".join(str(m) for m in missing)
+        )
+
+
+class PastSitzungstagError(UploadValidationError):
+    """The day is too old: the backend ignores it, but still answers 201.
+
+    Attributes:
+        datum: The day that was about to be uploaded.
+        earliest: The earliest day the backend still accepts.
+    """
+
+    def __init__(self, datum: date, earliest: date) -> None:
+        self.datum = datum
+        self.earliest = earliest
+        super().__init__(
+            f"Sitzungstag {datum} is too old, the backend only stores {earliest} "
+            "and later"
         )
 
 
@@ -73,15 +132,19 @@ def format_if_modified_since(value: datetime) -> str:
 def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> None:
     """Check upload-only backend rules on a `Vorgang` right before sending it.
 
-    These rules are deliberately not model validators: a Station that was
-    depends on the clock, and downloads must still parse.
+    These rules are deliberately not model validators: one depends on the clock,
+    the other covers fields the spec lists as optional, and downloads must still
+    parse.
     Call this as late as possible, since the result depends on the clock.
 
     Currently enforced:
 
+    * **No missing dates** — every Station needs a ``zp_start`` and every
+      `Dokument` a ``zp_modifiziert`` and ``zp_referenz``. The spec lists them as
+      optional, but the backend stores 1970-01-01 if they are missing. Checked
+      first, so ``FutureStationError`` implies that all dates are set.
     * **No-Past-Stations-Rule** — no Station may have a ``zp_start`` after
-      now. A ``zp_start`` exactly equal to ``now`` is accepted, and a Station
-      without ``zp_start`` (optional since spec 0.2.9) cannot violate it.
+      now. A ``zp_start`` exactly equal to ``now`` is accepted.
 
     Args:
         vorgang: The Vorgang about to be uploaded.
@@ -90,13 +153,15 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
 
     Raises:
         ValueError: If ``now`` is naive (has no timezone information).
+        MissingDateError: If one or more dates are missing. The exception lists
+            all of them in ``missing``.
         FutureStationError: If one or more Stationen start after ``now``. The
             exception carries the offending Stationen in ``stationen``.
     """
-    if now is None:
-        now = datetime.now(UTC)
-    elif not _is_aware(now):
-        raise ValueError("validate_for_upload requires a timezone-aware 'now'")
+    now = _resolve_now(now)
+    _reject_missing_dates(
+        _missing_vorgang_dates(vorgang), what=f"Vorgang {vorgang.api_id}"
+    )
 
     future = [
         station
@@ -113,6 +178,133 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
             now.isoformat(),
         )
         raise FutureStationError(future, now)
+
+
+def validate_sitzungstag_for_upload(
+    parlament: Parlament,
+    datum: date,
+    sitzungen: Sequence[Sitzung],
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Check upload-only backend rules on all Sitzungen of one day.
+
+    The backend replaces the whole day of a parliament with what it receives, and
+    answers 201 even if it ignores the request or parts of it. Everything it would
+    ignore, or store wrongly, is rejected here instead.
+
+    Currently enforced:
+
+    * **Not empty** — an empty list is ignored, it does not clear the day.
+    * **Not too old** — days before yesterday (UTC) are ignored.
+    * **No missing dates** — every Sitzung needs a ``termin``; without one the
+      backend assumes 1970-01-01, drops the Sitzung and still clears the day.
+      Every `Dokument` needs a ``zp_modifiziert`` and ``zp_referenz``.
+    * **Same day and parliament** — every ``termin`` has to be on ``datum`` in
+      UTC, and every Gremium has to belong to ``parlament``.
+
+    Args:
+        parlament: The parliament whose day is replaced.
+        datum: The day that is replaced, in UTC.
+        sitzungen: All Sitzungen of that day. Stored Sitzungen that are not in
+            the list are deleted by the backend.
+        now: Reference time; defaults to the current UTC time.
+
+    Raises:
+        ValueError: If ``now`` is naive (has no timezone information).
+        PastSitzungstagError: If ``datum`` is before yesterday.
+        MissingDateError: If one or more dates are missing. The exception lists
+            all of them in ``missing``.
+        UploadValidationError: If ``sitzungen`` is empty, or a Sitzung belongs to
+            another day or parliament.
+    """
+    now = _resolve_now(now)
+    earliest = now.astimezone(UTC).date() - timedelta(days=1)
+    if datum < earliest:
+        raise PastSitzungstagError(datum, earliest)
+
+    if not sitzungen:
+        raise UploadValidationError(
+            f"No Sitzungen for {parlament} on {datum}; the backend ignores an empty "
+            "list and does not clear the day"
+        )
+
+    _reject_missing_dates(
+        _missing_sitzung_dates(sitzungen), what=f"Sitzungstag {parlament} {datum}"
+    )
+
+    misplaced = [
+        f"sitzungen[{i}] ({sitzung.gremium.parlament}, {sitzung.termin.isoformat()})"
+        for i, sitzung in enumerate(sitzungen)
+        if sitzung.termin is not None
+        and (
+            sitzung.gremium.parlament != parlament
+            or sitzung.termin.astimezone(UTC).date() != datum
+        )
+    ]
+    if misplaced:
+        raise UploadValidationError(
+            f"{len(misplaced)} Sitzung(en) do not belong to {parlament} on {datum} "
+            f"(UTC): {', '.join(misplaced)}"
+        )
+
+
+def _missing_vorgang_dates(vorgang: Vorgang) -> Iterator[MissingDate]:
+    """Yield the missing dates of a Vorgang's Stationen and their Dokumente."""
+    for i, station in enumerate(vorgang.stationen):
+        location = f"stationen[{i}]"
+        if station.zp_start is None:
+            yield MissingDate(location, station, "zp_start")
+        yield from _missing_dokument_dates(station.dokumente, f"{location}.dokumente")
+        yield from _missing_dokument_dates(
+            station.stellungnahmen, f"{location}.stellungnahmen"
+        )
+
+
+def _missing_sitzung_dates(sitzungen: Sequence[Sitzung]) -> Iterator[MissingDate]:
+    """Yield the missing dates of Sitzungen, their TOPs and Dokumente."""
+    for i, sitzung in enumerate(sitzungen):
+        location = f"sitzungen[{i}]"
+        if sitzung.termin is None:
+            yield MissingDate(location, sitzung, "termin")
+        yield from _missing_dokument_dates(sitzung.dokumente, f"{location}.dokumente")
+        for j, top in enumerate(sitzung.tops):
+            yield from _missing_dokument_dates(
+                top.dokumente, f"{location}.tops[{j}].dokumente"
+            )
+
+
+def _missing_dokument_dates(
+    dokumente: Sequence[DokumentOrApiId] | None, location: str
+) -> Iterator[MissingDate]:
+    """Yield the missing dates of the Dokumente in one list.
+
+    Dokumente given only by their api id have no dates to check. Neither does
+    ``zp_erstellt``: the backend keeps it empty if it is missing.
+    """
+    for i, dokument in enumerate(dokumente or ()):
+        if isinstance(dokument, UUID):
+            continue
+        for field in ("zp_modifiziert", "zp_referenz"):
+            if getattr(dokument, field) is None:
+                yield MissingDate(f"{location}[{i}]", dokument, field)
+
+
+def _reject_missing_dates(dates: Iterable[MissingDate], *, what: str) -> None:
+    """Log and raise if there are any missing dates."""
+    if missing := list(dates):
+        error = MissingDateError(missing)
+        LOGGER.warning("%s is not uploadable: %s", what, error)
+        raise error
+
+
+def _resolve_now(now: datetime | None) -> datetime:
+    """Return ``now``, or the current time, and reject a naive value."""
+    if now is None:
+        return datetime.now(UTC)
+    if not _is_aware(now):
+        raise ValueError("The upload checks require a timezone-aware 'now'")
+    return now
 
 
 def _is_aware(value: datetime) -> bool:

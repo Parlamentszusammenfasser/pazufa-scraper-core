@@ -8,9 +8,13 @@ from importlib.metadata import PackageNotFoundError, version
 
 from pazufa_corelib.api_helpers import (
     FutureStationError,
+    MissingDate,
+    MissingDateError,
+    PastSitzungstagError,
     UploadValidationError,
     format_if_modified_since,
     validate_for_upload,
+    validate_sitzungstag_for_upload,
 )
 
 try:
@@ -20,8 +24,12 @@ except PackageNotFoundError:
 
 __all__ = [
     "FutureStationError",
+    "MissingDate",
+    "MissingDateError",
+    "PastSitzungstagError",
     "UploadValidationError",
     "__version__",
     "format_if_modified_since",
     "validate_for_upload",
+    "validate_sitzungstag_for_upload",
 ]
