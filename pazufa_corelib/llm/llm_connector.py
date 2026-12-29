@@ -684,6 +684,7 @@ class LLMConnector:
                         timeout=self.timeout_seconds,
                         max_retries=validation_retries,
                         context=validation_context,
+                        num_retries=0,  # else the OpenAI client retries as well
                     ),
                     self.timeout_seconds + 0.5,
                 )

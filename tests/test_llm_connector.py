@@ -412,14 +412,16 @@ _OPENROUTER = "openrouter/mistralai/mistral-medium-3-5"
 @pytest.fixture
 def provider_answering(
     monkeypatch: pytest.MonkeyPatch,
-) -> Iterator[Callable[[int, object], None]]:
+) -> Iterator[Callable[[int, object], list[int]]]:
     """A local provider, so that litellm itself builds the exceptions."""
     answer: list[tuple[int, bytes]] = []
+    sent: list[int] = []  # the status of every response
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             self.rfile.read(int(self.headers["Content-Length"]))
             status, body = answer[-1]
+            sent.append(status)
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -432,7 +434,12 @@ def provider_answering(
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     monkeypatch.setattr(litellm, "api_base", f"http://127.0.0.1:{server.server_port}")
-    yield lambda status, body: answer.append((status, json.dumps(body).encode()))
+
+    def set_answer(status: int, body: object) -> list[int]:
+        answer.append((status, json.dumps(body).encode()))
+        return sent
+
+    yield set_answer
     server.shutdown()
     server.server_close()
 
@@ -462,7 +469,7 @@ class TestProviderErrorsThroughLitellm:
     )
     async def test_error_type_and_message(
         self,
-        provider_answering: Callable[[int, object], None],
+        provider_answering: Callable[[int, object], list[int]],
         model: str,
         status: int,
         body: object,
@@ -478,24 +485,22 @@ class TestProviderErrorsThroughLitellm:
         assert type(exc_info.value) is expected
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("model", [_OPENAI, _OPENROUTER])
     async def test_exhausted_quota_is_not_retried(
-        self, provider_answering: Callable[[int, object], None]
+        self, provider_answering: Callable[[int, object], list[int]], model: str
     ) -> None:
-        provider_answering(429, _QUOTA_BODY)
-        connector = LLMConnector(model=_OPENROUTER, api_key="test", max_retries=3)
+        sent = provider_answering(429, _QUOTA_BODY)
+        connector = LLMConnector(model=model, api_key="test", max_retries=3)
 
-        with (
-            patch("asyncio.sleep", new_callable=AsyncMock) as sleep,
-            pytest.raises(LLMQuotaExceededError),
-        ):
+        with pytest.raises(LLMQuotaExceededError):
             await connector.extract(prompt="a", response_model=Keywords)
 
-        sleep.assert_not_awaited()
+        assert sent == [429]
 
     @pytest.mark.asyncio
     async def test_the_original_error_is_logged_as_a_warning(
         self,
-        provider_answering: Callable[[int, object], None],
+        provider_answering: Callable[[int, object], list[int]],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         provider_answering(400, _BAD_REQUEST_BODY)

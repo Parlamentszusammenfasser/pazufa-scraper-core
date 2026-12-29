@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - **`make check`** checking is now more robust in that all checks are run even if one of them fails. Also instead of the raw output of the checks a summary is provided in the end.
 - **The connector logs the original provider error as a warning,** no longer only at debug level (#171).
+- **`max_retries` is the total number of retries for OpenAI models too.** The OpenAI client used to retry twice more on its own for each attempt.
 
 ### Fixed
 - **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172), or for OpenRouter's 402 as a generic `LLMProviderError`.
