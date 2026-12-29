@@ -37,20 +37,23 @@ Before finishing work, run all checks:
 make check
 ```
 
-This runs linting, type checking, security audit, and the full test suite. Other targets:
+This runs the tests, linting, format check, type checking, secrets scan, vulnerability and license checks, and
+`uv lock --check`. Every check runs even if one fails; a summary follows at the end. Other targets:
 
 | Target           | What it does                              |
 |------------------|-------------------------------------------|
 | `make lint`      | `ruff check` + `ruff format --check`      |
 | `make typecheck` | `ty check`                                |
 | `make security`  | `pip-audit`                               |
+| `make licenses`  | `pylic check` (dependency licenses)       |
+| `make secrets-scan` | fail on secrets not in the baseline    |
 | `make test`      | `pytest -v`                               |
 | `make coverage`  | pytest with term + XML coverage report    |
 | `make format`    | auto-fix lint and reformat                |
-| `make generate`  | regenerate API models and client          |
+| `make generate`  | regenerate API models, working models and client |
 | `make clean`     | remove caches, `dist/`, `coverage.xml`    |
 
-To regenerate API models and client after OpenAPI changes:
+To regenerate API models, working models and client after OpenAPI changes:
 
 ```bash
 make generate
@@ -67,7 +70,9 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 | `setup` | Installs uv and all dependencies (including dev) into `.venv` |
 | `check-lock` | Verifies `uv.lock` is consistent with `pyproject.toml` |
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `ty check` |
+| `audit` | Scans dependencies for known vulnerabilities via `pip-audit` |
 | `secrets-scan` | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
+| `licenses` | Checks dependency licenses via `pylic` |
 | `package` | Builds the wheel, installs it without dev dependencies and imports every module |
 | `test` | Runs the test suite via `pytest` |
 | `newest-dependencies` | Weekly run only: the tests against the newest allowed dependencies instead of `uv.lock` |
@@ -76,14 +81,14 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 
 ## Tech Stack
 
-- **Python 3.12+**; local development uses 3.15 (`.python-version`)
+- **Python 3.12 to 3.15** (3.12 is the minimum and the target of ruff and mypy); local development uses 3.15 (`.python-version`)
 - **uv** for dependency management and builds
 - **Pydantic v2** for validation and structured models
 - **pytest**, **pytest-asyncio**, **pytest-cov** for testing
 - **ruff** for linting (`ruff check`) and formatting (`ruff format`)
 - **ty** for static type checking (with `unsound-return`); ruff's `ANN` rules require type annotations
 - **LiteLLM** + **Instructor** for provider-agnostic LLM integration
-- **Woodpecker CI** verifies formatting, type checks, and tests
+- **Woodpecker CI** runs all checks, releases and publishing
 
 ## Code Style
 
@@ -121,7 +126,7 @@ def my_function(arg: str) -> int:
 Exceptions — no docstring required for:
 - `__init__` methods (document the class instead)
 - Public modules and packages
-- `tests/`, `tools/`, and generated files (`api_client/`, `api_model.py`)
+- `tests/`, `tools/`, `api_model.py`, and generated files (see [Generated Code](#generated-code))
 
 ## Normalization Module Notes
 
@@ -130,7 +135,7 @@ Exceptions — no docstring required for:
 `AuthorResolver` and `OrganizationResolver` both normalize via `normalize_name` (honorific stripping + umlaut fold + token sort) before matching. Both support:
 
 - **Exact lookup** (normalized key index) before falling back to fuzzy/cosine matching
-- **Constructor params**: `AuthorResolver(files=[…], match_threshold=…)`, `OrganizationResolver(files=[…], match_threshold=…, near_tie_epsilon=…)`
+- **Constructor params**: `AuthorResolver(files=[…], match_threshold=…, near_tie_epsilon=…)`, `OrganizationResolver(files=[…], match_threshold=…, near_tie_epsilon=…)`
 - Use `OrganizationResolver.explain(query, k=5)` to trace resolution candidates for debugging
 
 ### Organization file structure
@@ -177,6 +182,7 @@ Each function raises `ValueError` on collisions / schema problems and `FileNotFo
 ## Testing Expectations
 
 - Add or update tests for every behavior change
+- Coverage of `pazufa_corelib` (without generated files) must stay at 85 % or above, or `pytest` fails
 - Keep external I/O mocked in unit tests
 - Use `@pytest.mark.asyncio` for async behavior
 - Cover retry, validation, and failure paths when changing connector logic
@@ -190,15 +196,16 @@ uv run pytest tests/test_specific.py
 uv run pytest tests/test_specific.py::test_function
 ```
 
-## Git Workflow
+## Trunk-Based Development
 
-- Trunk-based: branch from `main` for everything; `develop` is deprecated
+- Trunk-based development is used instead of Git Flow: branch from `main` for everything; `develop` is deprecated
 - **Never push directly to `main`**
 - Open a PR against `main` for review; the author merges after approval
 - Add user-facing changes under `## [Unreleased]` in `CHANGELOG.md`; never bump the version by hand, the release job does
+- From 1.0 on the project follows SemVer: mark breaking changes to the public API with `!` or a `BREAKING CHANGE:` footer, they need a new major version (see [CONTRIBUTING.md](CONTRIBUTING.md#versioning))
 - Keep commits small and focused
 
-**Branch naming:** `feat/short-description`, `fix/short-description`, `chore/short-description`
+**Branch naming:** `feat/short-description`, `fix/short-description`, `chore/short-description`, `docs/short-description`
 
 **Commit style:** conventional commits — `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`
 
@@ -226,6 +233,8 @@ Then regenerate and review the diff carefully.
 ## Project Structure
 
 - `pazufa_corelib/__init__.py` - public package exports
+- `pazufa_corelib/api_helpers.py` - `validate_for_upload`, `format_if_modified_since`
+- `pazufa_corelib/cache/` - `Cache` and its file system backend
 - `pazufa_corelib/llm/` - LLM connector, models, and prompts
 - `pazufa_corelib/normalization/` - text, date, URL, hash, name, and Schlagworte helpers
   - `names.py` - `normalize_name`, `normalize_name_key`
@@ -240,10 +249,14 @@ Then regenerate and review the diff carefully.
   - `schlagworte.py` - controlled topic taxonomy helpers
   - `_fuzzy.py` - shared fuzzy-match internals
 - `pazufa_corelib/names_model.py` - `Author`, `Organization`, `AuthorIDResolution`, `OrganizationIDResolution`
-- `pazufa_corelib/api_model.py` - handcrafted Pydantic models
+- `pazufa_corelib/schlagworte_model.py` - models for tags and Sachgebiete
+- `pazufa_corelib/api_model.py` - handcrafted Pydantic API models, based on the generated ones
+- `pazufa_corelib/_api_model_hardening.py` - `PaZuFaBaseModel` and stricter scalar types for `api_model.py`
+- `pazufa_corelib/_api_model_generated.py` - Pydantic models generated from `openapi.yaml`
+- `pazufa_corelib/api_model_working.py` - generated all-optional mirror of `api_model.py`
 - `pazufa_corelib/api_client/` - generated OpenAPI client
 - `tests/` - unit tests
-- `tools/` - code generation helpers
+- `tools/` - code generation, YAML validators, check runner and release script
 
 ## Key Domain Concepts
 

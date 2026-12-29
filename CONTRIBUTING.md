@@ -4,7 +4,7 @@ Thanks for your interest in the PaZuFa scraper core.
 
 ## Quick Start
 
-Use [SETUP.md](SETUP.md) for installation. Place in depth documentation in the [wiki](https://wiki.pazufa.de/books/scraper-core). 
+Use [SETUP.md](SETUP.md) for installation. Place in-depth documentation in the [wiki](https://wiki.pazufa.de/de/scraper-core).
 
 Contributor and maintainer commands live here.
 
@@ -23,6 +23,9 @@ Verify everything passes before opening a PR:
 make check
 ```
 
+It runs every check even if one fails and prints a summary: tests, lint, formatting, types, secrets, vulnerabilities,
+licenses and `uv lock --check`. `make check V=1` streams the full output.
+
 ## Tooling
 
 | Tool                | Purpose                               | Make target             |
@@ -35,25 +38,25 @@ make check
 | `pip-audit`         | Dependency vulnerability scan         | `make security`         |
 | `pylic`             | Dependency license compliance check   | `make licenses`         |
 | `uv`                | Update `uv.lock`, min. 7 days old     | `make update-deps`      |
-| `datamodel-codegen` | Regenerate API models/client          | `make generate`         |
-| `datamodel-codegen` | Regenerate the all-optional mirror    | `make generate-working-models` |
+| `datamodel-codegen`, `openapi-python-client` | Regenerate API models, working models and client | `make generate` |
+| `uv`                | Update the hash-pinned CI tools       | `make ci-requirements`  |
 | `detect-secrets`    | Fail on secrets not in the baseline   | `make secrets-scan`     |
 | `detect-secrets`    | Create or update `.secrets.baseline`  | `make secrets-update`   |
 | `detect-secrets`    | Interactively audit baseline findings | `make secrets-audit`    |
 
 Run `make` with no target to list all available targets.
 
-**ty** checks the whole repository, including `tests/` and `tools/`; its rules are set in `pyproject.toml` under `[tool.ty.rules]`. All new code must pass type checking. ty does not report missing type annotations, so ruff's `ANN` rules do (except in the generated `api_client/`). To suppress a finding, name the rule: `# ty: ignore[invalid-argument-type]`. ty does not apply mypy codes such as `# type: ignore[arg-type]`.
+**ty** checks the whole repository, including `tests/` and `tools/`; its rules are set in `pyproject.toml` under `[tool.ty.rules]`. All code must pass, including the generated files. ty does not report missing type annotations, so ruff's `ANN` rules do (except in the generated `api_client/`). To suppress a finding, name the rule: `# ty: ignore[invalid-argument-type]`. ty does not apply mypy codes such as `# type: ignore[arg-type]`.
+
+**pytest** fails if the coverage of `pazufa_corelib` drops below 85 %. Generated files do not count.
 
 **pylic** enforces dependency license compliance. The allowed license list and any `unsafe_packages` exceptions live under `[tool.pylic]` in `pyproject.toml`. When adding a dependency whose license is not yet in `safe_licenses`, either add the license (if acceptable for the project) or add the package to `unsafe_packages` with a comment explaining why.
-
-
 
 ## Documentation
 
 ### Repo/Wiki Split
 
-Documentation for this repository is split between the repo itself and the project wiki. The repo contains documentation that is tightly coupled to the code and must remain correct for any given commit: README.md (project overview and orientation), CONTRIBUTING.md (this file), SETUP.md (installation and development environment), and CHANGELOG.md (notable changes per release). Changes to these files should accompany the code changes they describe, in the same pull request. All other documentation (e.g., project roadmap, design rationale, glossaries) lives in the project wiki. When wiki content describes current code behavior, please include a note indicating which version or commit it was last verified against.
+Documentation for this repository is split between the repo itself and the project wiki. The repo contains documentation that is tightly coupled to the code and must remain correct for any given commit: README.md (project overview and orientation), CONTRIBUTING.md (this file), SETUP.md (installation and development environment) with SETUP_LLM.md and SETUP_NORMALIZATION.md for single modules, AGENTS.md (instructions for AI coding agents), and CHANGELOG.md (notable changes per release). Changes to these files should accompany the code changes they describe, in the same pull request. All other documentation (e.g., project roadmap, design rationale, glossaries) lives in the project wiki. When wiki content describes current code behavior, please include a note indicating which version or commit it was last verified against.
 
 ### Docstrings
 
@@ -74,7 +77,9 @@ def my_function(arg: str) -> int:
 Exceptions:
 - `__init__` methods (D107 — document the class instead)
 - Public modules and packages (D100, D104)
-- `tests/`, `tools/`, and generated files (`api_client/`, `api_model.py`) are fully excluded
+- `tests/`, `tools/`, `api_model.py` and the [generated files](#generated-code) are fully excluded
+
+### Running single tests
 
 To run tests for a specific file or directory:
 
@@ -91,9 +96,9 @@ uv run pytest tests/test_specific.py::test_function
 - **Wiki:** German
 - A glossary for this project can be found in the [relevant Wiki page](https://wiki.pazufa.de/books/scraper-core/page/scraper-core-glossar).
 
-## Git Workflow
+## Trunk-Based Development
 
-We work trunk-based: `main` is the only long-lived branch and stays releasable.
+We use trunk-based development instead of Git Flow: `main` is the only long-lived branch and stays releasable.
 `develop` is deprecated; don't branch from it or open PRs against it.
 
 1. Branch from an up-to-date `main`: `feat/short-description`, `fix/…`, `chore/…`, `docs/…`
@@ -110,16 +115,16 @@ Merging to `main` publishes nothing. A maintainer cuts a release by hand:
 
 1. Check that `## [Unreleased]` in CHANGELOG.md is complete.
 2. In Woodpecker, run the pipeline manually on `main`, optionally with the variable `RELEASE_VERSION`
-   (`0.4.0`, or `0.4.0rc1` for a TestPyPI pre-release).
+   (`1.1.0`, or `1.1.0rc1` for a TestPyPI pre-release).
 3. After all checks pass, the `prepare-release` step runs [tools/release.py](tools/release.py): it sets the version in
    `pyproject.toml` and `uv.lock` (`uv version`), turns `[Unreleased]` into `[X.Y.Z] - DD.MM.YYYY` (final releases only), commits
    `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The `push-release` step pushes both to `main`.
 4. The tag pipeline checks that the tag matches `pyproject.toml`, final tags are on `main` and the version is not
    published yet, then uploads `vX.Y.ZrcN` to TestPyPI and `vX.Y.Z` to PyPI.
 
-Without `RELEASE_VERSION` the version follows the commits since the last tag. Before 1.0: breaking change → minor,
-anything else → patch. From 1.0: breaking → major, `feat` → minor, anything else → patch. An rc version is finalised
-(`0.4.0rc1` → `0.4.0`). The job refuses to run on any branch but `main`, with an empty `[Unreleased]` (final releases),
+Without `RELEASE_VERSION` the version follows the commits since the last tag: breaking change → major, `feat` → minor,
+anything else → patch. An rc version is finalised (`1.1.0rc1` → `1.1.0`). Never bump the version in `pyproject.toml` by
+hand: the job only releases versions above the one it finds there. The job refuses to run on any branch but `main`, with an empty `[Unreleased]` (final releases),
 for a `RELEASE_VERSION` not above the current version, or for a version that is already tagged. If `main` moved during the run, the push is rejected; run it again.
 
 If the tag pipeline fails after the push, `main` already carries the version and its tag. A transient failure (upload
@@ -144,29 +149,35 @@ and push to `main` without review; the `main` check in the config does not preve
 can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token`. The deploy key only grants this repo. Give push
 access only to maintainers, and replace the key and the tokens when one leaves.
 
-
 ## Versioning
 
-After 0.1, the first two version digits (`x.y`) will track the Core-lib version, since the core lib largely depends on the API. `z` can diverge independently to avoid unnecessarily long version numbers.
+From 1.0 on, the corelib follows [Semantic Versioning](https://semver.org/):
+
+- **Major** (`X`): breaking changes to the public API. If a new version of the backend API breaks scrapers, that counts too.
+- **Minor** (`Y`): new, backwards-compatible features.
+- **Patch** (`Z`): fixes and everything else.
+
+The version is independent of the OpenAPI spec version; CHANGELOG.md says which spec a release uses.
+Functions marked experimental (they emit a `DeprecationWarning`) are exempt and can change in any release.
 
 ## What to Work On
 
-For what to work on, please look at the issues in this repo. A longer term view can be found in the [Roadmap](https://wiki.pazufa.de/books/scraper-core/page/roadmap) for this project. 
+For what to work on, please look at the issues in this repo. A longer term view can be found in the [Roadmap](https://wiki.pazufa.de/books/scraper-core/page/roadmap) for this project.
 
 ## OpenAPI
 
 The OpenAPI spec is maintained in the main project at
 [codeberg.org/PaZuFa/parlamentszusammenfasser/src/branch/main/openapi.yml](https://codeberg.org/PaZuFa/parlamentszusammenfasser/src/branch/main/openapi.yml),
-and released under tags of the form `v<spec>+v<tracks>` (e.g. `v0.2.5+v0.0.7`).
+and released under tags of the form `v<spec>+v<tracks>`.
 
-A copy is vendored into this repo as [openapi.yaml](openapi.yaml) — currently
-**spec 0.2.10** (tag `v0.2.10+v0.1.4`). Keep it byte-identical to the tag it came from so that
-regeneration is reproducible and the diff of a spec bump is readable:
+A copy is vendored into this repo as [openapi.yaml](openapi.yaml).
+Keep it byte-identical to the tag it came from so that regeneration is reproducible and the diff of a spec bump is readable:
 
 ```bash
-# note: /api/v1/repos/... and %2B for the "+" in the tag
-curl -o openapi.yaml \
-  "https://codeberg.org/api/v1/repos/PaZuFa/parlamentszusammenfasser/raw/openapi.yml?ref=v0.2.5%2Bv0.0.7"
+SPEC_TAG="v<spec>+v<tracks>"  # the tag to download
+# --data-urlencode encodes the "+" in the tag
+curl --fail -G -o openapi.yaml --data-urlencode "ref=$SPEC_TAG" \
+  "https://codeberg.org/api/v1/repos/PaZuFa/parlamentszusammenfasser/raw/openapi.yml"
 make generate-client
 ```
 
@@ -176,7 +187,7 @@ so it quietly hands you `main` instead of the tag you asked for. Verify what
 you fetched before regenerating:
 
 ```bash
-grep '^  version:' openapi.yaml   # => version: 0.2.5
+grep '^  version:' openapi.yaml   # must match <spec> in the tag
 ```
 
 Do not fix spec problems by editing `openapi.yaml` or the generated client. If
@@ -333,7 +344,7 @@ This library is one part of the broader [PaZuFa](https://codeberg.org/PaZuFa/par
 - **Website** (`pazufa-website`): Frontend presenting the collected data
 - **This repo**: Shared Python library for collector integrations, validation, enrichment, and API access
 
-The API and data model are still evolving. If you notice mismatches between this library, the API, and scraper needs, flag them early.
+Since 1.0, breaking changes to the public API need a new major version, so plan them together with the backend. If you notice mismatches between this library, the API, and scraper needs, flag them early.
 
 ## AI Coding Agents
 

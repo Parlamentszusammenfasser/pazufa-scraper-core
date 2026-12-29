@@ -1,13 +1,13 @@
 # Setup
 
-This document describes the setup of the repo itself and some common setup tasks between all three sub repos (not
-implemented yet).
+This document describes how to install and set up the corelib, currently the only library in this monorepo.
 
-For more detail, look at the setup files in the sub repos (not implemented yet).
+Module-specific setup has its own files: [SETUP_LLM.md](SETUP_LLM.md) and
+[SETUP_NORMALIZATION.md](SETUP_NORMALIZATION.md).
 
 ## Requirements
 
-- Python 3.12+
+- Python 3.12 to 3.15
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) for development
 
 For the full dependency list, see [pyproject.toml](pyproject.toml).
@@ -16,29 +16,29 @@ For the full dependency list, see [pyproject.toml](pyproject.toml).
 
 ### Stable
 
-Once published, install using uv, Poetry, or pip.
+Install from [PyPI](https://pypi.org/project/pazufa-corelib/) using uv, Poetry, or pip.
 
-It is strongly advised to pin the version below the next minor (`x.Y`) release, as minor bumps indicate major reworks
-that will most likely be breaking.
+From 1.0 on, only a new major version contains breaking changes (see [Versioning](CONTRIBUTING.md#versioning)), so pin
+below the next major release. The examples below allow version `1.0` and above, but under `2.0`.
 
-The examples below prescribe a version `0.1` and above, but under `0.2`.
+If you are upgrading from 0.3, follow the [migration guide](https://wiki.pazufa.de/de/scraper-core/corelib/migration_1) (German).
 
 **Poetry:**
 
 ```bash
-poetry add "pazufa_corelib~=0.1"
+poetry add "pazufa_corelib~=1.0"
 ```
 
 **uv:**
 
 ```bash
-uv add "pazufa_corelib~=0.1"
+uv add "pazufa_corelib~=1.0"
 ```
 
 **pip:**
 
 ```bash
-pip install "pazufa_corelib~=0.1"
+pip install "pazufa_corelib~=1.0"
 ```
 
 ### Development
@@ -48,7 +48,7 @@ Clone the repository and install it with dev dependencies:
 ```bash
 git clone https://codeberg.org/PaZuFa/pazufa-scraper-core.git
 cd pazufa-scraper-core
-uv sync
+make install  # uv sync
 ```
 
 This uses Python 3.15 (`.python-version`); uv downloads it if it is missing. To try another supported version, run e.g.
@@ -79,17 +79,27 @@ pip install "git+https://codeberg.org/PaZuFa/pazufa-scraper-core.git@main"
 The package is installed and imported as `pazufa_corelib`. (PEP 503 normalization means `pip install pazufa-corelib` is
 also accepted.)
 
-**API client** — authenticated HTTP client for the LTZF API:
+**API client** — authenticated HTTP client for the PaZuFa backend API:
 
 ```python
 from pazufa_corelib.api_client import AuthenticatedClient, Client
 ```
 
-**Normalization** — text, date, URL, and hash helpers:
+**API models** — Pydantic models for the data sent to the backend, and their all-optional mirror for building objects step
+by step (see [Working models](CONTRIBUTING.md#working-models)):
+
+```python
+from pazufa_corelib.api_model import Dokument, Station, Vorgang
+from pazufa_corelib.api_model_working import WorkingVorgang
+from pazufa_corelib import validate_for_upload
+```
+
+**Normalization** — text, date, URL, and hash helpers, and resolvers for names and Schlagworte:
 
 ```python
 from pazufa_corelib.normalization import normalize_datum, normalize_volltext, normalize_url
 from pazufa_corelib.normalization import hash_text, hash_bytes
+from pazufa_corelib.normalization import AuthorResolver, OrganizationResolver, SchlagwortResolver
 ```
 
 **LLM enrichment** — connector, Pydantic result models, and prompt templates:
@@ -98,6 +108,12 @@ from pazufa_corelib.normalization import hash_text, hash_bytes
 from pazufa_corelib.llm import LLMConnector
 from pazufa_corelib.llm import ZusammenfassungResult, SchlagworteResult
 from pazufa_corelib.llm import ZUSAMMENFASSUNG_PROMPT, SCHLAGWORTE_PROMPT
+```
+
+**Cache** — key-value cache with a file system backend:
+
+```python
+from pazufa_corelib.cache import Cache, FileSystemBackend
 ```
 
 ## Observability
@@ -183,7 +199,7 @@ Settings, by a repo admin:
 3. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
 
 If `audit` fails, follow
-the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).
+the [vulnerability response guide](https://wiki.pazufa.de/de/scraper-core/cve-handeling) (German).
 
 **On manual run** (`release.yml`) — after all CI steps pass, `prepare-release` bumps the version, commits
 and tags, and `push-release` pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.
@@ -207,5 +223,5 @@ steps of `checks.yml` can use it directly without reinstalling.
 
 ## Usage
 
-- For usage documentation see the [wiki](https://wiki.pazufa.de/books/scraper-core).
-- For publishing of new Version see [Release Prozess](https://wiki.pazufa.de/link/109#bkmrk-page-title).
+- For usage documentation see the [wiki](https://wiki.pazufa.de/de/scraper-core) (German).
+- For publishing a new version see [Releasing](CONTRIBUTING.md#releasing).
