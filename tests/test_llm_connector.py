@@ -366,6 +366,13 @@ _QUOTA_BODY = {
     }
 }
 _NO_CREDIT_BODY = {"error": {"message": "Insufficient credits.", "code": 402}}
+_IN_FLIGHT_BODY = {
+    "error": {
+        "message": "This request would exceed your available credits.",
+        "code": 402,
+        "metadata": {"reason": "in_flight_budget_exhausted"},
+    }
+}
 _RATE_LIMIT_BODY = {
     "error": {
         "message": "Rate limit reached.",
@@ -440,6 +447,7 @@ class TestProviderErrorsThroughLitellm:
             (_OPENAI, 429, _QUOTA_BODY, LLMQuotaExceededError, "your current quota"),
             (_OPENROUTER, 429, _QUOTA_BODY, LLMQuotaExceededError, "current quota"),
             (_OPENROUTER, 402, _NO_CREDIT_BODY, LLMQuotaExceededError, "Insufficient"),
+            (_OPENROUTER, 402, _IN_FLIGHT_BODY, LLMRateLimitError, "in-flight"),
             (_OPENROUTER, 429, _RATE_LIMIT_BODY, LLMRateLimitError, "rate limit"),
             (_OPENAI, 400, _CONTEXT_BODY_OPENAI, LLMContextLengthError, "128000"),
             (
