@@ -684,6 +684,7 @@ class LLMConnector:
                         timeout=self.timeout_seconds,
                         max_retries=validation_retries,
                         context=validation_context,
+                        num_retries=0,  # else the OpenAI client retries as well
                     ),
                     self.timeout_seconds + 0.5,
                 )
@@ -1402,6 +1403,10 @@ class LLMConnector:
             return LLMAuthenticationError(
                 "provider authentication or authorization failed"
             )
+        if status_code == 402:  # OpenRouter's answer when the credit is used up
+            if "in_flight_budget_exhausted" in details:  # temporary, credit is left
+                return LLMRateLimitError("provider in-flight budget exhausted")
+            return LLMQuotaExceededError(f"provider quota exhausted: {error}")
         if isinstance(error, litellm.RateLimitError) or status_code == 429:
             if "insufficient_quota" in details or "credit_balance_exhausted" in details:
                 return LLMQuotaExceededError(f"provider quota exhausted: {error}")
