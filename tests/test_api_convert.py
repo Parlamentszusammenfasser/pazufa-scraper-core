@@ -192,7 +192,7 @@ def _full_vorgang() -> Vorgang:
         mime=Mime.application_pdf, strategy=HashStrategy.sha256_bytes, value=DIGEST
     )
     vorgang = to_api_model(_vorgang(_dokument(hash=[typed]), _dokument(), uuid4()))
-    data = _wire(vorgang) | {
+    data: dict[str, Any] = _wire(vorgang) | {
         "ids": [{"id": "18/1", "typ": "initdrucks"}],
         "links": ["https://example.com/vorgang"],
         "lobbyregister": [
