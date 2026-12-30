@@ -7,7 +7,7 @@ from .errors import (
     classify_response,
     error_from_result,
 )
-from .result import UploadOutcome, UploadResult
+from .result import UploadOutcome, UploadResult, ValidationOutcome
 
 __all__ = [
     "UploadAuthError",
@@ -15,6 +15,7 @@ __all__ = [
     "UploadError",
     "UploadOutcome",
     "UploadResult",
+    "ValidationOutcome",
     "classify_response",
     "error_from_result",
 ]

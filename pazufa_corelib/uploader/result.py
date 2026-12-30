@@ -35,6 +35,18 @@ class UploadOutcome(StrEnum):
         return self in (UploadOutcome.RATE_LIMITED, UploadOutcome.UNAVAILABLE)
 
 
+class ValidationOutcome(StrEnum):
+    """Result of the checks before an upload. Only ``PASSED`` objects are sent."""
+
+    PASSED = auto()
+    """Converted if necessary, and nothing speaks against the upload."""
+    INVALID_MODEL = auto()
+    """Could not be converted to `api_model`: pydantic's ``ValidationError``."""
+    FAILED_CHECK = auto()
+    """Valid on its own, but the backend would reject or ignore it:
+    `UploadValidationError`."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UploadResult:
     """Everything a scraper needs to record one upload, successful or not.
