@@ -1,0 +1,44 @@
+// Renovate opens PRs for dependency updates. It runs in the weekly CI run
+// (.woodpecker/renovate.yml). Setup: SETUP.md, "Weekly run".
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", ":disableDependencyDashboard"],
+  semanticCommits: "enabled",
+  enabledManagers: ["poetry", "pip-compile", "custom.regex"],
+  // Same rule as `make update-deps`: a compromised release has time to be pulled.
+  minimumReleaseAge: "7 days",
+  // One run a week: open everything that is due at once.
+  prHourlyLimit: 0,
+  // pyproject.toml only changes if a release is outside its range, and keeps
+  // allowing the old versions: this is a library, its users may still need them.
+  rangeStrategy: "widen",
+  // Everything inside the ranges: one PR for poetry.lock and ci-requirements.txt.
+  lockFileMaintenance: { enabled: true, schedule: ["at any time"] },
+  "pip-compile": { managerFilePatterns: ["tools/ci-requirements.txt"] },
+  customManagers: [
+    {
+      // Not the woodpecker manager: it misses the image list in test.yml's matrix.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.woodpecker/.+\\.yml$/"],
+      matchStrings: ["(?<depName>[\\w./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.woodpecker/.+\\.yml$/"],
+      matchStrings: ["(?<depName>pip)==(?<currentValue>[\\d.]+)"],
+      datasourceTemplate: "pypi",
+    },
+  ],
+  packageRules: [
+    { matchManagers: ["custom.regex"], groupName: "CI images and tools", semanticCommitType: "ci" },
+    // Stay on the same Python version (3.12, 3.13, ...), only take its patch releases.
+    // New versions are added by hand, together with requires-python.
+    {
+      matchDatasources: ["docker"],
+      matchPackageNames: ["python"],
+      versioning: "regex:^(?<compatibility>\\d+\\.\\d+)\\.(?<patch>\\d+)-slim$",
+    },
+    { matchManagers: ["poetry"], matchDepTypes: ["dev"], groupName: "dev dependencies", rangeStrategy: "replace" },
+  ],
+}
