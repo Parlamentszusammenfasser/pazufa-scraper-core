@@ -747,7 +747,8 @@ class TestParagraphQualityScore:
 
 class TestAuthorResolver:
     @pytest.fixture(scope="class")
-    def resolver(self) -> AuthorResolver:
+    @classmethod
+    def resolver(cls) -> AuthorResolver:
         return AuthorResolver()
 
     # --- constructor -------------------------------------------------------
@@ -1055,7 +1056,8 @@ class TestAuthorResolver:
 
 class TestOrganisationResolver:
     @pytest.fixture(scope="class")
-    def resolver(self) -> OrganizationResolver:
+    @classmethod
+    def resolver(cls) -> OrganizationResolver:
         return OrganizationResolver()
 
     # --- constructor -------------------------------------------------------
@@ -1521,11 +1523,13 @@ class TestIntegration:
     """Verify shared normalisation pipeline and importable public API surface."""
 
     @pytest.fixture(scope="class")
-    def authors(self) -> AuthorResolver:
+    @classmethod
+    def authors(cls) -> AuthorResolver:
         return AuthorResolver()
 
     @pytest.fixture(scope="class")
-    def orgs(self) -> OrganizationResolver:
+    @classmethod
+    def orgs(cls) -> OrganizationResolver:
         return OrganizationResolver()
 
     # --- public API surface -----------------------------------------------
@@ -1650,11 +1654,13 @@ class TestIntegration:
 
 class TestNormalizeAutor:
     @pytest.fixture(scope="class")
-    def author_resolver(self) -> AuthorResolver:
+    @classmethod
+    def author_resolver(cls) -> AuthorResolver:
         return AuthorResolver()
 
     @pytest.fixture(scope="class")
-    def org_resolver(self) -> OrganizationResolver:
+    @classmethod
+    def org_resolver(cls) -> OrganizationResolver:
         return OrganizationResolver()
 
     def test_organisation_resolved_to_canonical(
@@ -1807,7 +1813,8 @@ class TestNormalizeAutor:
 
 class TestSchlagwortResolver:
     @pytest.fixture(scope="class")
-    def resolver(self) -> SchlagwortResolver:
+    @classmethod
+    def resolver(cls) -> SchlagwortResolver:
         return SchlagwortResolver()
 
     # explain ---------------------------------------------------------------

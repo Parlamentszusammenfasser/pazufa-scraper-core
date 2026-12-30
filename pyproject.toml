@@ -115,6 +115,9 @@ exclude = ["pazufa_corelib/api_client/**", "pazufa_corelib/_api_model_generated.
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+# LiteLLM ignores this warning itself, but pytest replaces its filter.
+filterwarnings = ["ignore:.*`ReadOnly` qualifier:UserWarning"]
 addopts = "-q --cov=pazufa_corelib --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=85"
 
 [tool.coverage.run]
