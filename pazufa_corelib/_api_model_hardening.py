@@ -351,11 +351,22 @@ class PaZuFaBaseModel(BaseModel):
         return super().model_dump(**kw)
 
 
+class VerbatimStrBaseModel(PaZuFaBaseModel):
+    """PaZuFaBaseModel for downloaded data whose strings are kept as sent.
+
+    Strings are neither stripped nor required to be non-empty. Blank optional
+    fields still become ``None``.
+    """
+
+    model_config = ConfigDict(str_min_length=0, str_strip_whitespace=False)
+
+
 __all__ = [
     "HASH_RULES",
     "MEINUNG_ALLOWED_IF",
     "PaZuFaBaseModel",
     "TzDatetime",
+    "VerbatimStrBaseModel",
     "check_hash_combination",
     "check_meinung_scope",
     "Sha1Hex",

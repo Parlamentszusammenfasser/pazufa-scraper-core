@@ -21,7 +21,11 @@ from uuid import UUID
 
 from pydantic import AnyHttpUrl, AnyUrl, Field
 
-from pazufa_corelib._api_model_hardening import PaZuFaBaseModel, TzDatetime
+from pazufa_corelib._api_model_hardening import (
+    PaZuFaBaseModel,
+    TzDatetime,
+    VerbatimStrBaseModel,
+)
 from pazufa_corelib.api_model import (
     ApiKeyScope,
     Doktyp,
@@ -274,7 +278,7 @@ class WorkingEnumerationPutRequest(PaZuFaBaseModel):
     replacing: list[WorkingReplacingEntryStr] | None = None
 
 
-class WorkingFTMDokumentPages(PaZuFaBaseModel):
+class WorkingFTMDokumentPages(VerbatimStrBaseModel):
     """A Dokument in the FTM format, as `GET /api/v2/dokument` returns it.
 
     The alternative to `Dokument` when the list is requested with

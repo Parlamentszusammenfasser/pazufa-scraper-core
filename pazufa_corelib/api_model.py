@@ -15,6 +15,7 @@ from pazufa_corelib._api_model_hardening import (
     PaZuFaBaseModel,
     Sha256Hex,
     TzDatetime,
+    VerbatimStrBaseModel,
     check_hash_combination,
     check_meinung_scope,
 )
@@ -636,7 +637,7 @@ class DokumentHash(PaZuFaBaseModel):
         return digest if info.field_name == "value" else value
 
 
-class FTMDokumentPages(PaZuFaBaseModel):
+class FTMDokumentPages(VerbatimStrBaseModel):
     """A Dokument in the FTM format, as `GET /api/v2/dokument` returns it.
 
     The alternative to `Dokument` when the list is requested with

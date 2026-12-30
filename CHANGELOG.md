@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- **`api_model.FTMDokumentPages`** (spec 0.2.11), the FTM form of a document that the new `GET /api/v2/dokument` returns for `format=ftm`, and its counterpart `WorkingFTMDokumentPages`.
+- **`api_model.FTMDokumentPages`** (spec 0.2.11), the FTM form of a document that the new `GET /api/v2/dokument` returns for `format=ftm`, and its counterpart `WorkingFTMDokumentPages`. Unlike other models, both accept empty strings and do not strip whitespace; a blank optional field, which in `WorkingFTMDokumentPages` is every text field, still becomes `None`.
 - **New client endpoints `dokumente_get`, `ping` and `status`** (spec 0.2.11). `dokumente_get` lists documents; pass `format_=DokumentFormat.FTM` for the FTM form. FTM is not availabile yet in the backend. `ping` and `status` only have `sync_detailed` and `asyncio_detailed`; `status` leaves `.parsed` empty, so read the versions from `.content`.
 - **`order` parameter** on `autoren_get`, `gremien_get`, `enum_get`, `kal_get` and `kal_date_get`, plus `page` and `per_page` on `kal_date_get`.
 - **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).

@@ -20,8 +20,8 @@ DEST = REPO_ROOT / "pazufa_corelib" / "api_model_working.py"
 CLASS_NAME_PREFIX = "Working"
 
 # The mirror inherits the hardening base: blank strings become None and strings
-# are stripped. `str_min_length=1` cannot bite here because every field is
-# optional, so a blank is already None by the time the length check runs.
+# are stripped. Models on `VerbatimStrBaseModel` keep that base, see
+# `_base_class_overrides`.
 BASE_CLASS = "pazufa_corelib._api_model_hardening.PaZuFaBaseModel"
 
 # Types that survive a JSON Schema roundtrip as something weaker (Sha256Hex ->
@@ -168,6 +168,20 @@ def _scalar_overrides() -> dict[str, str]:
     return overrides
 
 
+def _base_class_overrides() -> dict[str, str]:
+    """Map `WorkingModel` onto the base keeping its source model's strings.
+
+    A JSON Schema does not carry `model_config`, so without this the mirror would
+    strip and reject strings the source model keeps.
+    """
+    base = _api_model_hardening.VerbatimStrBaseModel
+    return {
+        f"{CLASS_NAME_PREFIX}{model.__name__}": f"{base.__module__}.{base.__name__}"
+        for model in _source_models()
+        if issubclass(model, base)
+    }
+
+
 def _strip(node: Any, *, keep_title: bool = False) -> None:
     """Remove auto-generated titles and constraints from a schema subtree."""
     if isinstance(node, dict):
@@ -233,6 +247,8 @@ def main() -> None:
                 "--skip-root-model",
                 "--base-class",
                 BASE_CLASS,
+                "--base-class-map",
+                json.dumps(_base_class_overrides()),
                 "--use-schema-description",
                 "--custom-file-header-path",
                 str(header_file),

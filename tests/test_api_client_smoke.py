@@ -333,7 +333,7 @@ _SITZUNG_PAYLOAD: dict[str, Any] = {
 )
 def test_sitzung_list_response_is_parsed(
     call: Callable[[AuthenticatedClient], Response[Any]],
-    item_type: type,
+    item_type: type[Any],
     path: str,
 ) -> None:
     requested: list[str] = []

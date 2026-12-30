@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import inspect
 from enum import Enum
-from typing import TypeAliasType
+from typing import Any, TypeAliasType
 
 import pytest
 from pydantic import BaseModel, TypeAdapter
@@ -47,7 +47,7 @@ def test_working_counterpart_exists(model: type[BaseModel]) -> None:
 
 
 @pytest.mark.parametrize("alias", _source_aliases(), ids=lambda a: a.__name__)
-def test_type_aliases_are_mirrored(alias: TypeAliasType) -> None:
+def test_type_aliases_are_mirrored(alias: Any) -> None:
     """Aliases stay aliases, and their description survives the roundtrip."""
     working = getattr(api_model_working, f"Working{alias.__name__}")
     assert isinstance(working, TypeAliasType)
@@ -79,3 +79,19 @@ def test_enums_are_reused_not_copied(enum: type[Enum]) -> None:
         # Not referenced by any model, so it is never imported into the mirror.
         return
     assert imported is enum
+
+
+@pytest.mark.parametrize("model", _source_models(), ids=lambda m: m.__name__)
+def test_string_settings_match(model: type[BaseModel]) -> None:
+    """A working model must not alter or reject strings its source accepts."""
+    working = getattr(api_model_working, f"Working{model.__name__}")
+    for key in ("str_min_length", "str_strip_whitespace"):
+        assert working.model_config.get(key) == model.model_config.get(key), key
+
+
+def test_working_ftm_strings_are_kept_as_sent() -> None:
+    page = api_model_working.WorkingFTMDokumentPages(
+        bodyText=" text\n", keywords=["", "  "]
+    )
+    assert page.bodyText == " text\n"
+    assert page.keywords == ["", "  "]

@@ -933,8 +933,8 @@ def test_spec_0_2_10_list_order() -> None:
     assert {m.value for m in ListOrder} == {m.value for m in ClientListOrder}
 
 
-def test_spec_0_2_11_ftm_dokument_pages() -> None:
-    """0.2.11 adds ``FTMDokumentPages``, whose ``pages`` nest the same model."""
+def _ftm_page() -> dict[str, Any]:
+    """The smallest valid ``FTMDokumentPages`` payload."""
     from pazufa_corelib.api_model import FTMDokumentPages
 
     page: dict[str, Any] = {}
@@ -947,7 +947,14 @@ def test_spec_0_2_11_ftm_dokument_pages() -> None:
             page[name] = "2026-01-01T00:00:00+00:00"
         else:
             page[name] = []
-    page |= {"fileSize": 0, "mimeType": "application/pdf"}
+    return page | {"fileSize": 0, "mimeType": "application/pdf"}
+
+
+def test_spec_0_2_11_ftm_dokument_pages() -> None:
+    """0.2.11 adds ``FTMDokumentPages``, whose ``pages`` nest the same model."""
+    from pazufa_corelib.api_model import FTMDokumentPages
+
+    page = _ftm_page()
 
     dokument = FTMDokumentPages.model_validate(page | {"pages": [page]})
     assert isinstance(dokument.pages[0], FTMDokumentPages)
@@ -958,3 +965,38 @@ def test_spec_0_2_11_ftm_dokument_pages() -> None:
     with pytest.raises(ValidationError) as excinfo:
         FTMDokumentPages.model_validate(page | {"pages": [page | {"fileSize": -1}]})
     assert [e["loc"] for e in excinfo.value.errors()] == [("pages", 0, "fileSize")]
+
+
+@pytest.mark.parametrize("value", ["", "  ", " text\n"])
+def test_ftm_strings_are_kept_as_sent(value: str) -> None:
+    """The spec sets no minimum length, and a download must not alter the text."""
+    from pazufa_corelib.api_model import FTMDokumentPages
+
+    page = _ftm_page()
+    strings = {
+        n for n, f in FTMDokumentPages.model_fields.items() if f.annotation is str
+    }
+    lists = {
+        n for n, f in FTMDokumentPages.model_fields.items() if f.annotation == list[str]
+    }
+    page |= dict.fromkeys(strings, value) | {name: [value] for name in lists}
+
+    dokument = FTMDokumentPages.model_validate(page | {"pages": [page]})
+
+    for parsed in (dokument, dokument.pages[0]):
+        assert {name: getattr(parsed, name) for name in strings} == dict.fromkeys(
+            strings, value
+        )
+        assert all(getattr(parsed, name) == [value] for name in lists)
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_ftm_blank_optional_strings_become_none(value: str) -> None:
+    from pazufa_corelib.api_model import FTMDokumentPages
+
+    optional = ("extension", "fileName", "generator", "parent", "title")
+    dokument = FTMDokumentPages.model_validate(
+        _ftm_page() | dict.fromkeys(optional, value)
+    )
+
+    assert [getattr(dokument, name) for name in optional] == [None] * len(optional)
