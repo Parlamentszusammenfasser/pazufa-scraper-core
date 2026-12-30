@@ -8,6 +8,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from pazufa_corelib.api_helpers import (
     FutureStationError,
+    IncompleteDokumentError,
     MissingDate,
     MissingDateError,
     PastSitzungstagError,
@@ -24,6 +25,7 @@ except PackageNotFoundError:
 
 __all__ = [
     "FutureStationError",
+    "IncompleteDokumentError",
     "MissingDate",
     "MissingDateError",
     "PastSitzungstagError",

@@ -88,6 +88,23 @@ class MissingDateError(UploadValidationError):
         )
 
 
+class IncompleteDokumentError(UploadValidationError):
+    """Dokumente are given only by their api id instead of in full.
+
+    Downloads look like this, but the backend rejects it on upload.
+
+    Attributes:
+        locations: Path of every such reference, e.g. ``stationen[0].dokumente[1]``.
+    """
+
+    def __init__(self, locations: list[str]) -> None:
+        self.locations = locations
+        super().__init__(
+            f"{len(locations)} Dokument(e) given only by api id, the backend needs "
+            f"the full object: {', '.join(locations)}"
+        )
+
+
 class PastSitzungstagError(UploadValidationError):
     """The day is too old: the backend ignores it, but still answers 201.
 
@@ -143,6 +160,8 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
       `Dokument` a ``zp_modifiziert`` and ``zp_referenz``. The spec lists them as
       optional, but the backend stores 1970-01-01 if they are missing. Checked
       first, so ``FutureStationError`` implies that all dates are set.
+    * **Full Dokumente** — ``dokumente`` and ``stellungnahmen`` of a Station have
+      to contain the Dokumente themselves, not just their api ids.
     * **No-Past-Stations-Rule** — no Station may have a ``zp_start`` after
       now. A ``zp_start`` exactly equal to ``now`` is accepted.
 
@@ -155,6 +174,8 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
         ValueError: If ``now`` is naive (has no timezone information).
         MissingDateError: If one or more dates are missing. The exception lists
             all of them in ``missing``.
+        IncompleteDokumentError: If a Station contains the api id of a Dokument
+            instead of the Dokument. The exception lists all in ``locations``.
         FutureStationError: If one or more Stationen start after ``now``. The
             exception carries the offending Stationen in ``stationen``.
     """
@@ -162,6 +183,7 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
     _reject_missing_dates(
         _missing_vorgang_dates(vorgang), what=f"Vorgang {vorgang.api_id}"
     )
+    _reject_references(_vorgang_references(vorgang), what=f"Vorgang {vorgang.api_id}")
 
     future = [
         station
@@ -200,6 +222,8 @@ def validate_sitzungstag_for_upload(
     * **No missing dates** — every Sitzung needs a ``termin``; without one the
       backend assumes 1970-01-01, drops the Sitzung and still clears the day.
       Every `Dokument` needs a ``zp_modifiziert`` and ``zp_referenz``.
+    * **Full Dokumente** — Sitzungen and TOPs have to contain the Dokumente
+      themselves, not just their api ids.
     * **Same day and parliament** — every ``termin`` has to be on ``datum`` in
       UTC, and every Gremium has to belong to ``parlament``.
 
@@ -215,6 +239,9 @@ def validate_sitzungstag_for_upload(
         PastSitzungstagError: If ``datum`` is before yesterday.
         MissingDateError: If one or more dates are missing. The exception lists
             all of them in ``missing``.
+        IncompleteDokumentError: If a Sitzung or TOP contains the api id of a
+            Dokument instead of the Dokument. The exception lists all in
+            ``locations``.
         UploadValidationError: If ``sitzungen`` is empty, or a Sitzung belongs to
             another day or parliament.
     """
@@ -231,6 +258,9 @@ def validate_sitzungstag_for_upload(
 
     _reject_missing_dates(
         _missing_sitzung_dates(sitzungen), what=f"Sitzungstag {parlament} {datum}"
+    )
+    _reject_references(
+        _sitzung_references(sitzungen), what=f"Sitzungstag {parlament} {datum}"
     )
 
     misplaced = [
@@ -259,6 +289,32 @@ def _missing_vorgang_dates(vorgang: Vorgang) -> Iterator[MissingDate]:
         yield from _missing_dokument_dates(
             station.stellungnahmen, f"{location}.stellungnahmen"
         )
+
+
+def _vorgang_references(vorgang: Vorgang) -> Iterator[str]:
+    """Yield the location of every Dokument a Vorgang contains only as an api id."""
+    for i, station in enumerate(vorgang.stationen):
+        location = f"stationen[{i}]"
+        yield from _references(station.dokumente, f"{location}.dokumente")
+        yield from _references(station.stellungnahmen, f"{location}.stellungnahmen")
+
+
+def _sitzung_references(sitzungen: Sequence[Sitzung]) -> Iterator[str]:
+    """Yield the location of every Dokument Sitzungen contain only as an api id."""
+    for i, sitzung in enumerate(sitzungen):
+        location = f"sitzungen[{i}]"
+        yield from _references(sitzung.dokumente, f"{location}.dokumente")
+        for j, top in enumerate(sitzung.tops):
+            yield from _references(top.dokumente, f"{location}.tops[{j}].dokumente")
+
+
+def _references(
+    dokumente: Sequence[DokumentOrApiId] | None, location: str
+) -> Iterator[str]:
+    """Yield the location of every api id in one list of Dokumente."""
+    for i, dokument in enumerate(dokumente or ()):
+        if isinstance(dokument, UUID):
+            yield f"{location}[{i}]"
 
 
 def _missing_sitzung_dates(sitzungen: Sequence[Sitzung]) -> Iterator[MissingDate]:
@@ -294,6 +350,14 @@ def _reject_missing_dates(dates: Iterable[MissingDate], *, what: str) -> None:
     """Log and raise if there are any missing dates."""
     if missing := list(dates):
         error = MissingDateError(missing)
+        LOGGER.warning("%s is not uploadable: %s", what, error)
+        raise error
+
+
+def _reject_references(references: Iterable[str], *, what: str) -> None:
+    """Log and raise if there are any Dokumente given only by their api id."""
+    if locations := list(references):
+        error = IncompleteDokumentError(locations)
         LOGGER.warning("%s is not uploadable: %s", what, error)
         raise error
 

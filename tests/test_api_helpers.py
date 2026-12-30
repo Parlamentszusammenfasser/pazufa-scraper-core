@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from pazufa_corelib.api_helpers import (
     FutureStationError,
+    IncompleteDokumentError,
     MissingDateError,
     PastSitzungstagError,
     UploadValidationError,
@@ -218,11 +219,30 @@ def test_upload_reports_all_missing_dates_at_once() -> None:
     assert all(path in str(exc_info.value) for path in expected)
 
 
-def test_upload_accepts_dokumente_with_dates_and_bare_api_ids() -> None:
-    """``zp_erstellt`` stays optional, and an api id has no dates to check."""
+def test_upload_accepts_dokument_without_zp_erstellt() -> None:
+    """The backend keeps ``zp_erstellt`` empty instead of making up a date."""
     vorgang = _vorgang(NOW)
-    vorgang.stationen[0].dokumente = [_dokument(), uuid4()]
+    vorgang.stationen[0].dokumente = [_dokument()]
     validate_for_upload(vorgang, now=NOW)
+
+
+def test_upload_reports_all_dokumente_given_by_api_id(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    vorgang = _vorgang(NOW, NOW)
+    vorgang.stationen[0].dokumente = [_dokument(), uuid4()]
+    vorgang.stationen[1].stellungnahmen = [uuid4()]
+
+    with caplog.at_level(logging.WARNING, logger=HELPERS_LOGGER):
+        with pytest.raises(IncompleteDokumentError) as exc_info:
+            validate_for_upload(vorgang, now=NOW)
+
+    assert exc_info.value.locations == [
+        "stationen[0].dokumente[1]",
+        "stationen[1].stellungnahmen[0]",
+    ]
+    assert "stationen[0].dokumente[1]" in str(exc_info.value)
+    assert str(vorgang.api_id) in caplog.text
 
 
 def test_upload_reports_missing_dates_before_future_stationen() -> None:
@@ -312,6 +332,20 @@ def test_sitzungstag_reports_all_missing_dates_at_once() -> None:
         "sitzungen[1].termin",
         "sitzungen[1].dokumente[0].zp_modifiziert",
         "sitzungen[1].tops[1].dokumente[0].zp_referenz",
+    ]
+
+
+def test_sitzungstag_reports_all_dokumente_given_by_api_id() -> None:
+    sitzung = _sitzung()
+    sitzung.dokumente = [uuid4()]
+    sitzung.tops = [Top(nummer=1, titel="TOP 1", dokumente=[_dokument(), uuid4()])]
+    with pytest.raises(IncompleteDokumentError) as exc_info:
+        validate_sitzungstag_for_upload(
+            Parlament.BW, TODAY, [_sitzung(), sitzung], now=NOW
+        )
+    assert exc_info.value.locations == [
+        "sitzungen[1].dokumente[0]",
+        "sitzungen[1].tops[0].dokumente[1]",
     ]
 
 
