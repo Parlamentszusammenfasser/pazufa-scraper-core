@@ -8,7 +8,8 @@ rather than in production.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import date, datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -16,22 +17,41 @@ import httpx
 import pytest
 
 from pazufa_corelib import format_if_modified_since
-from pazufa_corelib.api_client.api.sitzung import kal_date_put
+from pazufa_corelib.api_client.api.miscellaneous import dokumente_get
+from pazufa_corelib.api_client.api.sitzung import (
+    kal_date_get,
+    kal_date_put,
+    kal_get,
+    s_get,
+)
 from pazufa_corelib.api_client.api.vorgang import vorgang_get_by_id, vorgang_put
 from pazufa_corelib.api_client.client import AuthenticatedClient
 from pazufa_corelib.api_client.models.doktyp import Doktyp
 from pazufa_corelib.api_client.models.dokument import Dokument
 from pazufa_corelib.api_client.models.dokument_hash import DokumentHash
+from pazufa_corelib.api_client.models.dokumente_get_response_200_type_0_item import (
+    DokumenteGetResponse200Type0Item,
+)
 from pazufa_corelib.api_client.models.gremium import Gremium
 from pazufa_corelib.api_client.models.hash_strategy import HashStrategy
+from pazufa_corelib.api_client.models.kal_date_get_response_200_item import (
+    KalDateGetResponse200Item,
+)
+from pazufa_corelib.api_client.models.kal_get_response_200_item import (
+    KalGetResponse200Item,
+)
 from pazufa_corelib.api_client.models.mime import Mime
 from pazufa_corelib.api_client.models.parlament import Parlament
 from pazufa_corelib.api_client.models.ressort import Ressort
+from pazufa_corelib.api_client.models.s_get_response_200_item import (
+    SGetResponse200Item,
+)
 from pazufa_corelib.api_client.models.sachgebiet import Sachgebiet
 from pazufa_corelib.api_client.models.station import Station
 from pazufa_corelib.api_client.models.stationstyp import Stationstyp
 from pazufa_corelib.api_client.models.vorgang import Vorgang
 from pazufa_corelib.api_client.models.vorgangstyp import Vorgangstyp
+from pazufa_corelib.api_client.types import Response
 
 SCRAPER_ID = "11111111-2222-3333-4444-555555555555"
 VORGANG_ID = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
@@ -261,3 +281,82 @@ def test_vorgang_put_serialises_the_full_0_2_5_surface_over_the_wire(
     assert station["dokumente"][0]["typ"] == "eckpunktepapier"
     assert station["dokumente"][0]["subdoc_id"] == 1
     assert station["dokumente"][0]["hash"] == SHA256_HEX
+
+
+# --- List responses -----------------------------------------------------------
+
+
+def _client_returning(payload: Any, requested: list[str]) -> AuthenticatedClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(request.url.path)
+        return httpx.Response(200, json=payload)
+
+    c = AuthenticatedClient(base_url="http://test", token="dummy")  # noqa: S106  # test fixture, not a real credential
+    c.set_httpx_client(
+        httpx.Client(transport=httpx.MockTransport(handler), base_url="http://test")
+    )
+    return c
+
+
+_SITZUNG_PAYLOAD: dict[str, Any] = {
+    "nummer": 7,
+    "public": True,
+    "gremium": {"name": "Plenum", "parlament": "BW", "wahlperiode": 17},
+    "tops": [{"nummer": 1, "titel": "Haushalt"}],
+}
+
+
+@pytest.mark.parametrize(
+    ("call", "item_type", "path"),
+    [
+        pytest.param(
+            lambda c: s_get.sync_detailed(client=c),
+            SGetResponse200Item,
+            "/api/v2/sitzung",
+            id="s_get",
+        ),
+        pytest.param(
+            lambda c: kal_get.sync_detailed(client=c),
+            KalGetResponse200Item,
+            "/api/v2/kalender",
+            id="kal_get",
+        ),
+        pytest.param(
+            lambda c: kal_date_get.sync_detailed(
+                Parlament.BW, date(2024, 1, 1), client=c
+            ),
+            KalDateGetResponse200Item,
+            "/api/v2/kalender/BW/2024-01-01",
+            id="kal_date_get",
+        ),
+    ],
+)
+def test_sitzung_list_response_is_parsed(
+    call: Callable[[AuthenticatedClient], Response[Any]],
+    item_type: type,
+    path: str,
+) -> None:
+    requested: list[str] = []
+    parsed = call(_client_returning([_SITZUNG_PAYLOAD], requested)).parsed
+
+    assert requested == [path]
+    assert isinstance(parsed, list)
+    [item] = parsed
+    assert isinstance(item, item_type)
+    assert item.nummer == 7
+    assert item.gremium.parlament == Parlament.BW
+    assert item.tops[0].titel == "Haushalt"
+
+
+def test_dokumente_get_list_response_is_parsed() -> None:
+    requested: list[str] = []
+    client = _client_returning([_dokument().to_dict()], requested)
+
+    parsed = dokumente_get.sync_detailed(client=client).parsed
+
+    assert requested == ["/api/v2/dokument"]
+    assert isinstance(parsed, list)
+    [item] = parsed
+    assert isinstance(item, DokumenteGetResponse200Type0Item)
+    assert item.titel == "Testdokument"
+    assert item.hash_ == SHA256_HEX
