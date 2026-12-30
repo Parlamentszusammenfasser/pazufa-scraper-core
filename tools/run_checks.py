@@ -184,7 +184,7 @@ def build_steps(operating_system: str) -> tuple[Step, ...]:
         # a second command would stay unrun and unreported after a failure.
         step("lint", py("ruff check")),
         step("format-check", py("ruff format --check")),
-        step("typecheck", py("mypy pazufa_corelib")),
+        step("typecheck", py("ty check")),
         # The wrapper runs detect-secrets-hook, which fails on new secrets;
         # "detect-secrets scan --baseline" would add them to the baseline and pass.
         step("secrets-scan", py("tools.run_secrets_scan")),

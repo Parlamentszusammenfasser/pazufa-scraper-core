@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The 7-day minimum age for releases applies to every `uv lock`,** not only to `make update-deps`. For an urgent security fix, exempt the package with `exclude-newer-package` in `pyproject.toml`.
 - **The package is built with `uv_build` instead of `poetry-core`.** The wheel contains the same files.
 - **The release job also updates the version in `uv.lock`,** and only its push step gets the deploy key.
+- **Type checking uses ty instead of mypy.** Nothing changes for scrapers: the package still ships its type hints for any type checker. `make typecheck` now also checks `tests/` and `tools/`, as CI does. Suppress a finding with `# ty: ignore[rule-name]`; ruff reports missing type annotations.
 
 ### Fixed
 - **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172), or for OpenRouter's 402 as a generic `LLMProviderError`.

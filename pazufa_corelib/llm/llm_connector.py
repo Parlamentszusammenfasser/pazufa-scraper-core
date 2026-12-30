@@ -678,7 +678,7 @@ class LLMConnector:
                     client.chat.completions.create(
                         model=self.model,
                         api_key=self.api_key,
-                        messages=messages,  # type: ignore[arg-type]
+                        messages=messages,  # ty: ignore[invalid-argument-type]
                         response_model=response_model,
                         temperature=self.temperature,
                         timeout=self.timeout_seconds,
@@ -693,7 +693,7 @@ class LLMConnector:
                     attempt + 1,
                     self.max_retries + 1,
                 )
-                return result
+                return result  # ty: ignore[unsound-return]
             except InstructorRetryException as exc:
                 classified = self._classify_instructor_retry(
                     exc, response_model.__name__, validation_retries

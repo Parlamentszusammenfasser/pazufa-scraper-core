@@ -359,7 +359,6 @@ class SchlagwortResolver:
             near_tie_epsilon=self._near_tie_epsilon,
         )[0]
         LOGGER.debug("Fuzzy check returned: %s", check_id)
-        # explicitly typed for mypy
         return bool(check_id.matched)
 
     def canonicalise_tags(self, tag_ids: list[str], strict: bool = False) -> list[str]:

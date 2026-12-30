@@ -29,7 +29,7 @@ make check
 |---------------------|---------------------------------------|-------------------------|
 | `ruff check`        | Linting                               | `make lint`             |
 | `ruff format`       | Formatting check                      | `make lint`             |
-| `mypy`              | Static type checking                  | `make typecheck`        |
+| `ty`                | Static type checking                  | `make typecheck`        |
 | `pytest`            | Tests                                 | `make test`             |
 | `pytest --cov`      | Tests with coverage report            | `make coverage`         |
 | `pip-audit`         | Dependency vulnerability scan         | `make security`         |
@@ -43,7 +43,7 @@ make check
 
 Run `make` with no target to list all available targets.
 
-**mypy** is configured in `pyproject.toml` with strict settings (`disallow_untyped_defs`, `warn_return_any`). All new code must pass type checking. Generated files (`api_model.py`, `api_client/`) are excluded.
+**ty** checks the whole repository, including `tests/` and `tools/`; its rules are set in `pyproject.toml` under `[tool.ty.rules]`. All new code must pass type checking. ty does not report missing type annotations, so ruff's `ANN` rules do (except in the generated `api_client/`). To suppress a finding, name the rule: `# ty: ignore[invalid-argument-type]`. ty does not apply mypy codes such as `# type: ignore[arg-type]`.
 
 **pylic** enforces dependency license compliance. The allowed license list and any `unsafe_packages` exceptions live under `[tool.pylic]` in `pyproject.toml`. When adding a dependency whose license is not yet in `safe_licenses`, either add the license (if acceptable for the project) or add the package to `unsafe_packages` with a comment explaining why.
 

@@ -51,7 +51,7 @@ def build_command(ignored: list[str], extra_args: list[str]) -> list[str]:
     cmd = [sys.executable, "-m", "pip_audit"]
     for cve in ignored:
         cmd += ["--ignore-vuln", cve]
-    return cmd + extra_args
+    return [*cmd, *extra_args]
 
 
 def main() -> int:

@@ -124,7 +124,7 @@ class TestChunkLines:
         """Short document fits in one chunk."""
         import pazufa_corelib.llm.llm_connector as mod
 
-        mod.litellm.token_counter = lambda model, text: len(text.split())  # type: ignore[misc,assignment]
+        mod.litellm.token_counter = lambda model, text: len(text.split())  # ty: ignore[invalid-assignment]
 
         connector = self._make_connector()
         lines = ["word " * 5] * 4  # 4 lines, 5 tokens each = 20 tokens
@@ -136,7 +136,7 @@ class TestChunkLines:
         """Document split into multiple chunks with overlap."""
         import pazufa_corelib.llm.llm_connector as mod
 
-        mod.litellm.token_counter = lambda model, text: len(text.split())  # type: ignore[misc,assignment]
+        mod.litellm.token_counter = lambda model, text: len(text.split())  # ty: ignore[invalid-assignment]
 
         connector = self._make_connector()
         # 10 lines, 10 tokens each = 100 tokens total
@@ -156,7 +156,7 @@ class TestChunkLines:
 
         # Simulate: small line (10 tokens), then a huge line (5000 tokens)
         token_counts = [10, 5000, 10, 10]
-        mod.litellm.token_counter = lambda model, text: token_counts[  # type: ignore[misc,assignment]
+        mod.litellm.token_counter = lambda model, text: token_counts[  # ty: ignore[invalid-assignment]
             int(text.split("_")[1])
         ]
 
@@ -173,7 +173,7 @@ class TestChunkLines:
     def test_empty_lines(self, mock_litellm: object) -> None:
         import pazufa_corelib.llm.llm_connector as mod
 
-        mod.litellm.token_counter = lambda model, text: len(text.split())  # type: ignore[misc,assignment]
+        mod.litellm.token_counter = lambda model, text: len(text.split())  # ty: ignore[invalid-assignment]
 
         connector = self._make_connector()
         chunks = connector._chunk_lines([], chunk_size=100, chunk_overlap=10)
@@ -196,7 +196,7 @@ class TestExtractRelevantSection:
         connector.timeout_seconds = 60.0
         connector.max_retries = 1
         connector._rate_limiter = None
-        connector._instructor_client = None  # type: ignore[assignment]
+        connector._instructor_client = None  # ty: ignore[invalid-assignment]
         return connector
 
     @pytest.mark.asyncio

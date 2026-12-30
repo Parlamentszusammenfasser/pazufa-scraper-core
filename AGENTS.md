@@ -42,7 +42,7 @@ This runs linting, type checking, security audit, and the full test suite. Other
 | Target           | What it does                              |
 |------------------|-------------------------------------------|
 | `make lint`      | `ruff check` + `ruff format --check`      |
-| `make typecheck` | `mypy pazufa_corelib`                     |
+| `make typecheck` | `ty check`                                |
 | `make security`  | `pip-audit`                               |
 | `make test`      | `pytest -v`                               |
 | `make coverage`  | pytest with term + XML coverage report    |
@@ -66,7 +66,7 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 |------|--------------|
 | `setup` | Installs uv and all dependencies (including dev) into `.venv` |
 | `check-lock` | Verifies `uv.lock` is consistent with `pyproject.toml` |
-| `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy` |
+| `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `ty check` |
 | `secrets-scan` | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
 | `package` | Builds the wheel, installs it without dev dependencies and imports every module |
 | `test` | Runs the test suite via `pytest` |
@@ -81,7 +81,7 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 - **Pydantic v2** for validation and structured models
 - **pytest**, **pytest-asyncio**, **pytest-cov** for testing
 - **ruff** for linting (`ruff check`) and formatting (`ruff format`)
-- **mypy** for static type checking (strict: `disallow_untyped_defs`, `warn_return_any`)
+- **ty** for static type checking (with `unsound-return`); ruff's `ANN` rules require type annotations
 - **LiteLLM** + **Instructor** for provider-agnostic LLM integration
 - **Woodpecker CI** verifies formatting, type checks, and tests
 
@@ -89,7 +89,7 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 
 - Use Python 3.12 features deliberately, but keep code straightforward
 - Public functions, methods, and classes should be typed
-- Preserve compatibility with the configured `mypy` strictness
+- Keep `ty check` clean; suppress a finding only with its rule name: `# ty: ignore[rule-name]`
 - Prefer explicit domain exceptions over generic `Exception` or `RuntimeError`
 
 ### Language

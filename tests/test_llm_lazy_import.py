@@ -63,4 +63,4 @@ def test_lazy_name_is_cached_in_module_globals() -> None:
 
 def test_unknown_attribute_raises() -> None:
     with pytest.raises(AttributeError, match="no_such_name"):
-        _ = llm_pkg.no_such_name  # type: ignore[attr-defined]
+        _ = llm_pkg.no_such_name

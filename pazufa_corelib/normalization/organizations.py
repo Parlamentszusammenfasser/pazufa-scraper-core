@@ -581,7 +581,7 @@ class OrganizationResolver:
                     score=best_score,
                 )
 
-        return results  # type: ignore[return-value]  # all slots filled by construction
+        return results  # ty: ignore[invalid-explicit-return]  # all slots filled by construction
 
     def explain(self, query: str, k: int = 5) -> dict[str, Any]:
         """Trace the resolution path of a query for diagnostics.

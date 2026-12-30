@@ -56,7 +56,7 @@ def _make_connector(**kwargs: object) -> LLMConnector:
     }
     defaults.update(kwargs)
     with patch("instructor.from_provider", return_value=MagicMock()):
-        return LLMConnector(**defaults)  # type: ignore[arg-type]
+        return LLMConnector(**defaults)  # ty: ignore[invalid-argument-type]
 
 
 # ---------------------------------------------------------------------------
@@ -75,21 +75,21 @@ class TestExtractInputValidation:
     def test_non_string_prompt_raises(self) -> None:
         connector = _make_connector()
         with pytest.raises(ValueError, match="prompt must be a string"):
-            asyncio.run(connector.extract(prompt=42, response_model=Keywords))  # type: ignore[arg-type]
+            asyncio.run(connector.extract(prompt=42, response_model=Keywords))  # ty: ignore[invalid-argument-type]
 
     def test_non_basemodel_response_model_raises(self) -> None:
         connector = _make_connector()
         with pytest.raises(
             ValueError, match="response_model must be a Pydantic BaseModel"
         ):
-            asyncio.run(connector.extract(prompt="test", response_model=dict))  # type: ignore[arg-type,type-var]
+            asyncio.run(connector.extract(prompt="test", response_model=dict))  # ty: ignore[invalid-argument-type]
 
     def test_string_response_model_raises(self) -> None:
         connector = _make_connector()
         with pytest.raises(
             ValueError, match="response_model must be a Pydantic BaseModel"
         ):
-            asyncio.run(connector.extract(prompt="test", response_model="Keywords"))  # type: ignore[arg-type]
+            asyncio.run(connector.extract(prompt="test", response_model="Keywords"))  # ty: ignore[invalid-argument-type]
 
     def test_negative_validation_retries_raises(self) -> None:
         connector = _make_connector()
@@ -111,7 +111,7 @@ class TestExtractInputValidation:
                 connector.extract(
                     prompt="test",
                     response_model=Keywords,
-                    validation_retries=True,  # type: ignore[arg-type]
+                    validation_retries=True,
                 )
             )
 
@@ -122,7 +122,7 @@ class TestExtractInputValidation:
                 connector.extract(
                     prompt="test",
                     response_model=Keywords,
-                    system_prompt=123,  # type: ignore[arg-type]
+                    system_prompt=123,  # ty: ignore[invalid-argument-type]
                 )
             )
 
@@ -428,7 +428,7 @@ def provider_answering(
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
@@ -855,7 +855,7 @@ class TestRateLimiterBasic:
 
     def test_invalid_max_calls_raises(self) -> None:
         with pytest.raises(ValueError, match="max_calls must be an integer"):
-            RateLimiter(max_calls="5", per_seconds=1.0)  # type: ignore[arg-type]
+            RateLimiter(max_calls="5", per_seconds=1.0)  # ty: ignore[invalid-argument-type]
 
     def test_zero_max_calls_raises(self) -> None:
         with pytest.raises(ValueError, match="max_calls must be greater than 0"):
@@ -863,7 +863,7 @@ class TestRateLimiterBasic:
 
     def test_invalid_per_seconds_raises(self) -> None:
         with pytest.raises(ValueError, match="per_seconds must be a number"):
-            RateLimiter(max_calls=5, per_seconds="abc")  # type: ignore[arg-type]
+            RateLimiter(max_calls=5, per_seconds="abc")  # ty: ignore[invalid-argument-type]
 
     def test_zero_per_seconds_raises(self) -> None:
         with pytest.raises(ValueError, match="per_seconds must be greater than 0"):
@@ -898,7 +898,7 @@ class TestRateLimiterTokenBudget:
 
     def test_invalid_max_tokens_raises(self) -> None:
         with pytest.raises(ValueError, match="max_tokens must be an integer"):
-            RateLimiter(max_calls=5, per_seconds=1.0, max_tokens="1000")  # type: ignore[arg-type]
+            RateLimiter(max_calls=5, per_seconds=1.0, max_tokens="1000")  # ty: ignore[invalid-argument-type]
 
     def test_zero_max_tokens_raises(self) -> None:
         with pytest.raises(ValueError, match="max_tokens must be greater than 0"):
@@ -1264,7 +1264,7 @@ class TestExtractErrorClassification:
 
         # Create a real Pydantic ValidationError
         try:
-            Keywords(sachgebiete="not_a_list", schlagworte="not_a_list")  # type: ignore[arg-type]
+            Keywords(sachgebiete="not_a_list", schlagworte="not_a_list")
         except PydanticValidationError as ve:
             validation_exc = ve
 
@@ -1290,7 +1290,7 @@ class TestExtractErrorClassification:
         connector = _make_connector(max_retries=0)
 
         try:
-            Keywords(sachgebiete="bad", schlagworte="bad")  # type: ignore[arg-type]
+            Keywords(sachgebiete="bad", schlagworte="bad")
         except PydanticValidationError as ve:
             validation_exc = ve
 
@@ -1317,7 +1317,7 @@ class TestExtractErrorClassification:
         connector = _make_connector(max_retries=0)
 
         try:
-            Keywords(sachgebiete="bad", schlagworte="bad")  # type: ignore[arg-type]
+            Keywords(sachgebiete="bad", schlagworte="bad")
         except PydanticValidationError as ve:
             validation_exc = ve
 

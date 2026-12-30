@@ -1,7 +1,7 @@
 """Tests for tools.run_checks.
 
 The runner tests start tiny ``python -c`` subprocesses of the current
-interpreter; no project tool (ruff, mypy, pytest, pip-audit) is ever invoked.
+interpreter; no project tool (ruff, ty, pytest, pip-audit) is ever invoked.
 """
 
 import asyncio
@@ -226,10 +226,10 @@ def test_select_steps_rejects_unknown_names() -> None:
 def test_find_missing_modules_reports_only_selected_steps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(run_checks, "_is_importable", lambda module: module != "mypy")
+    monkeypatch.setattr(run_checks, "_is_importable", lambda module: module != "ty")
     steps = build_steps("linux")
 
-    assert find_missing_modules(steps) == ["mypy"]
+    assert find_missing_modules(steps) == ["ty"]
     assert find_missing_modules(select_steps(steps, ["lint"])) == []
 
 
@@ -617,7 +617,7 @@ _BOARD_DEFAULTS = {
 )
 def test_use_board(mode: str, overrides: dict[str, object], expected: bool) -> None:
     kwargs = {**_BOARD_DEFAULTS, **overrides}
-    assert use_board(mode, **kwargs) is expected  # type: ignore[arg-type]
+    assert use_board(mode, **kwargs) is expected  # ty: ignore[invalid-argument-type]
 
 
 def test_windows_console_with_vt_needs_no_environment_hint(
@@ -626,7 +626,7 @@ def test_windows_console_with_vt_needs_no_environment_hint(
     monkeypatch.setattr("tools.run_checks._windows_console_has_vt", lambda: True)
     kwargs = {**_BOARD_DEFAULTS, "windows": True}
 
-    assert use_board("auto", **kwargs) is True  # type: ignore[arg-type]
+    assert use_board("auto", **kwargs) is True  # ty: ignore[invalid-argument-type]
     assert use_color("auto", isatty=True, environ={}, windows=True) is True
     assert use_color("auto", isatty=False, environ={}, windows=True) is False
 

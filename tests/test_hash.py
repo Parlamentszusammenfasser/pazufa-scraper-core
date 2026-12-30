@@ -48,11 +48,11 @@ class TestHashBytesSha256:
 
     def test_raises_type_error_for_str(self) -> None:
         with pytest.raises(TypeError):
-            hash_bytes_sha_256("not bytes")  # type: ignore[arg-type]
+            hash_bytes_sha_256("not bytes")  # ty: ignore[invalid-argument-type]
 
     def test_raises_type_error_for_none(self) -> None:
         with pytest.raises(TypeError):
-            hash_bytes_sha_256(None)  # type: ignore[arg-type]
+            hash_bytes_sha_256(None)  # ty: ignore[invalid-argument-type]
 
 
 class TestHashBytesSha1:
@@ -81,11 +81,11 @@ class TestHashBytesSha1:
 
     def test_raises_type_error_for_str(self) -> None:
         with pytest.raises(TypeError):
-            hash_bytes_sha_1("not bytes")  # type: ignore[arg-type]
+            hash_bytes_sha_1("not bytes")  # ty: ignore[invalid-argument-type]
 
     def test_raises_type_error_for_none(self) -> None:
         with pytest.raises(TypeError):
-            hash_bytes_sha_1(None)  # type: ignore[arg-type]
+            hash_bytes_sha_1(None)  # ty: ignore[invalid-argument-type]
 
 
 class TestHashTextSha256:
@@ -140,11 +140,11 @@ class TestHashTextSha256:
 
     def test_raises_type_error_for_bytes(self) -> None:
         with pytest.raises(TypeError):
-            hash_text_sha_256(b"not a string")  # type: ignore[arg-type]
+            hash_text_sha_256(b"not a string")  # ty: ignore[invalid-argument-type]
 
     def test_raises_type_error_for_none(self) -> None:
         with pytest.raises(TypeError):
-            hash_text_sha_256(None)  # type: ignore[arg-type]
+            hash_text_sha_256(None)  # ty: ignore[invalid-argument-type]
 
 
 class TestHashBytes:
@@ -179,11 +179,11 @@ class TestHashBytes:
 
     def test_raises_type_error_for_str(self) -> None:
         with pytest.raises(TypeError):
-            hash_bytes("not bytes")  # type: ignore[arg-type]
+            hash_bytes("not bytes")  # ty: ignore[invalid-argument-type]
 
     def test_raises_type_error_for_none(self) -> None:
         with pytest.raises(TypeError):
-            hash_bytes(None)  # type: ignore[arg-type]
+            hash_bytes(None)  # ty: ignore[invalid-argument-type]
 
 
 class TestHashText:
@@ -219,8 +219,8 @@ class TestHashText:
 
     def test_raises_type_error_for_bytes(self) -> None:
         with pytest.raises(TypeError):
-            hash_text(b"not a string")  # type: ignore[arg-type]
+            hash_text(b"not a string")  # ty: ignore[invalid-argument-type]
 
     def test_raises_type_error_for_none(self) -> None:
         with pytest.raises(TypeError):
-            hash_text(None)  # type: ignore[arg-type]
+            hash_text(None)  # ty: ignore[invalid-argument-type]

@@ -154,7 +154,7 @@ pull requests, pushes to `main`, tags, manual runs, and once a week.
 |-------------------------|---------------------------------------------------------------------|
 | `setup`                 | Installs uv and all dependencies (including dev) into a `.venv`     |
 | `check-lock`            | Verifies the `uv.lock` file is consistent with `pyproject.toml`     |
-| `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy`                |
+| `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `ty check`            |
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
 | `secrets-scan`          | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
 | `licenses`              | Checks dependency license compliance via `pylic`                    |

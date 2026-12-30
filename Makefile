@@ -14,7 +14,7 @@ help:
 	@echo "                 (runs J=4 steps in parallel; V=1 streams all output, one step at a time;"
 	@echo "                  ERRORS=short|none limits the output of failed steps, WARNINGS=1 prints warnings)"
 	@echo "  lint           Run ruff linter and formatter check"
-	@echo "  typecheck      Run mypy"
+	@echo "  typecheck      Run ty"
 	@echo "  security       Run pip-audit"
 	@echo "  licenses       Run pylic license compliance check"
 	@echo "  test           Run pytest"
@@ -77,7 +77,6 @@ generate-client:
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
-	find . -type d -name .mypy_cache -exec rm -rf {} +
 	find . -type d -name .pytest_cache -exec rm -rf {} +
 	rm -rf dist/ coverage.xml
 

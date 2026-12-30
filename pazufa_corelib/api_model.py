@@ -1070,9 +1070,8 @@ def __getattr__(name: str) -> Any:
 
 if TYPE_CHECKING:
     # Seen only by the type checker. Without this block a module-level
-    # __getattr__ makes mypy accept *any* attribute, so the old names would pass
-    # silently. Needs `enable_error_code = ["deprecated"]`, which is set in
-    # pyproject.toml.
+    # __getattr__ makes ty accept *any* attribute, so the old names would pass
+    # silently. Reported by ty's `deprecated` rule, which is on by default.
     from typing_extensions import deprecated
 
     @deprecated("renamed to TouchedByEntry")
@@ -1082,6 +1081,6 @@ if TYPE_CHECKING:
     class Lobbyregeintrag(Lobbyregistereintrag): ...
 
     # Enums cannot be subclassed once they have members, so these two get a
-    # plain alias: mypy resolves the type correctly, but only the runtime
+    # plain alias: ty resolves the type correctly, but only the runtime
     # warning above flags them as deprecated.
     Scope = ApiKeyScope
