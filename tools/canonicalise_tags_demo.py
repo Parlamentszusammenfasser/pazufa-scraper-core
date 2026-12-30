@@ -5,7 +5,7 @@ unknown noise — through ``canonicalise_tags`` in both strict and non-strict
 mode and prints a comparison table.
 
 Run with:
-    poetry run python tools/canonicalise_tags_demo.py
+    uv run python tools/canonicalise_tags_demo.py
 """
 
 from __future__ import annotations

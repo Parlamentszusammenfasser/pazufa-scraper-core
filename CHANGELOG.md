@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`make check`** checking is now more robust in that all checks are run even if one of them fails. Also instead of the raw output of the checks a summary is provided in the end.
 - **The connector logs the original provider error as a warning,** no longer only at debug level (#171).
 - **`max_retries` is the total number of retries for OpenAI models too.** The OpenAI client used to retry twice more on its own for each attempt.
+- **Development, CI and releases use uv instead of Poetry.** Nothing changes for scrapers: the dependencies are the same, and installing with Poetry, uv or pip works as before. Contributors: install [uv](https://docs.astral.sh/uv/), then run `make install`. `uv.lock` replaces `poetry.lock` with the same versions.
+- **Local development uses Python 3.15** (`.python-version`); uv downloads it if it is missing. Python 3.12 to 3.14 stay supported and tested in CI.
+- **`make` targets stop if `uv.lock` is outdated,** instead of changing it. Run `uv lock` after editing dependencies in `pyproject.toml`. In `make check`, the step `lock-check` replaces `poetry-check`.
+- **The 7-day minimum age for releases applies to every `uv lock`,** not only to `make update-deps`. For an urgent security fix, exempt the package with `exclude-newer-package` in `pyproject.toml`.
+- **The package is built with `uv_build` instead of `poetry-core`.** The wheel contains the same files.
+- **The release job also updates the version in `uv.lock`,** and only its push step gets the deploy key.
 
 ### Fixed
 - **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172), or for OpenRouter's 402 as a generic `LLMProviderError`.

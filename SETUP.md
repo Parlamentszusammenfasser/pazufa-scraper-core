@@ -8,7 +8,7 @@ For more detail, look at the setup files in the sub repos (not implemented yet).
 ## Requirements
 
 - Python 3.12+
-- Poetry 2.x
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) for development
 
 For the full dependency list, see [pyproject.toml](pyproject.toml).
 
@@ -16,7 +16,7 @@ For the full dependency list, see [pyproject.toml](pyproject.toml).
 
 ### Stable
 
-Once published, install using Poetry (advised), uv, or pip.
+Once published, install using uv, Poetry, or pip.
 
 It is strongly advised to pin the version below the next minor (`x.Y`) release, as minor bumps indicate major reworks
 that will most likely be breaking.
@@ -48,8 +48,11 @@ Clone the repository and install it with dev dependencies:
 ```bash
 git clone https://codeberg.org/PaZuFa/pazufa-scraper-core.git
 cd pazufa-scraper-core
-poetry install --with dev
+uv sync
 ```
+
+This uses Python 3.15 (`.python-version`); uv downloads it if it is missing. To try another supported version, run e.g.
+`uv run --isolated --python 3.12 pytest`, which leaves your `.venv` alone.
 
 Or install the latest unreleased state of `main` directly into another project:
 
@@ -149,8 +152,8 @@ pull requests, pushes to `main`, tags, manual runs, and once a week.
 
 | Step                    | What it does                                                        |
 |-------------------------|---------------------------------------------------------------------|
-| `setup`                 | Installs Poetry and all dependencies (including dev) into a `.venv` |
-| `check-lock`            | Verifies the `poetry.lock` file is consistent with `pyproject.toml` |
+| `setup`                 | Installs uv and all dependencies (including dev) into a `.venv`     |
+| `check-lock`            | Verifies the `uv.lock` file is consistent with `pyproject.toml`     |
 | `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy`                |
 | `audit`                 | Scans dependencies for known vulnerabilities via `pip-audit`        |
 | `secrets-scan`          | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
@@ -161,11 +164,12 @@ pull requests, pushes to `main`, tags, manual runs, and once a week.
 `package` and `test` are in `test.yml` and run on Python 3.12 to 3.15.
 
 **Weekly run** (cron) — the steps above, plus `newest-dependencies`: the tests against the newest releases that
-`pyproject.toml` allows (at least 7 days old) instead of those in `poetry.lock`.
+`pyproject.toml` allows (at least 7 days old) instead of those in `uv.lock`.
 
 It also starts [Renovate](https://docs.renovatebot.com/) (`renovate.yml`), which opens PRs for dependency updates:
-`poetry.lock`, `tools/ci-requirements.txt`, the CI images, and `pyproject.toml` if a release is outside its range. Only
-releases at least 7 days old; the rules are in `renovate.json5`. Security fixes that can't wait: `make update-deps`.
+`uv.lock`, `tools/ci-requirements.txt`, the CI images, and `pyproject.toml` if a release is outside its range. Only
+releases at least 7 days old; the rules are in `renovate.json5`. Security fixes that can't wait: exempt the
+package in `[tool.uv]` in `pyproject.toml`, then `make update-deps`.
 
 If a check fails there or on `main`, `notify.yml` posts a link to the run in Mattermost. One-time setup in Woodpecker →
 Settings, by a repo admin:
@@ -181,8 +185,8 @@ Settings, by a repo admin:
 If `audit` fails, follow
 the [vulnerability response guide](https://wiki.pazufa.de/books/scraper-core/page/vulnerability-response).
 
-**On manual run** (`release.yml`) — after all CI steps pass, `release` bumps the version, commits, tags and
-pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.
+**On manual run** (`release.yml`) — after all CI steps pass, `prepare-release` bumps the version, commits
+and tags, and `push-release` pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.
 
 **On tag push** (`release.yml`) — publish steps run after all CI steps pass:
 
@@ -191,13 +195,13 @@ pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other bra
 | `check-version`    | Tag matches the version in `pyproject.toml`             |
 | `check-on-main`    | Final `vX.Y.Z` tags must point at a commit on `main`    |
 | `check-not-published` | The version is not on (Test)PyPI yet                 |
-| `build`            | `poetry build` — produces wheel and sdist               |
+| `build`            | `uv build --offline` — produces wheel and sdist         |
 | `check-dist`       | `twine check` — validates metadata                      |
 | `publish-testpypi` | Uploads to TestPyPI (tags matching `vX.Y.ZrcN`)         |
 | `publish-pypi`     | Uploads to PyPI (clean `vX.Y.Z` tags, maintainers only) |
 
 All steps except those in `test.yml` (one image per version) and `check-on-main` (git image) use the Python 3.12 image;
-all images are pinned by digest at the top of each file. Poetry and twine are installed from `tools/ci-requirements.txt` with
+all images are pinned by digest at the top of each file. uv and twine are installed from `tools/ci-requirements.txt` with
 enforced hashes; `make ci-requirements` updates them. The virtualenv is created inside the project (`.venv/`) so later
 steps of `checks.yml` can use it directly without reinstalling.
 
@@ -205,9 +209,3 @@ steps of `checks.yml` can use it directly without reinstalling.
 
 - For usage documentation see the [wiki](https://wiki.pazufa.de/books/scraper-core).
 - For publishing of new Version see [Release Prozess](https://wiki.pazufa.de/link/109#bkmrk-page-title).
-
-## Known Issues
-
-- **Some Poetry commands fail:**
-    - Due to the dynamic description of dependencies in the pyproject.toml some Poetry commands like `poetry self show`
-      sometimes do not acknowledge the `poetry.lock` file. This is a known Poetry issue and only cosmetic.

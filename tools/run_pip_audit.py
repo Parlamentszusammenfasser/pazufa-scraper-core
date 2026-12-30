@@ -6,8 +6,8 @@ Extra arguments are passed through to pip-audit unchanged.
 
 Usage::
 
-    poetry run python -m tools.run_pip_audit
-    poetry run python -m tools.run_pip_audit --format json
+    uv run python -m tools.run_pip_audit
+    uv run python -m tools.run_pip_audit --format json
 """
 
 import subprocess

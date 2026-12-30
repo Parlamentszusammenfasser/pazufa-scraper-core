@@ -4,15 +4,15 @@
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", ":disableDependencyDashboard"],
   semanticCommits: "enabled",
-  enabledManagers: ["poetry", "pip-compile", "custom.regex"],
-  // Same rule as `make update-deps`: a compromised release has time to be pulled.
+  enabledManagers: ["pep621", "pip-compile", "custom.regex"],
+  // Same rule as exclude-newer in pyproject.toml: a compromised release has time to be pulled.
   minimumReleaseAge: "7 days",
   // One run a week: open everything that is due at once.
   prHourlyLimit: 0,
   // pyproject.toml only changes if a release is outside its range, and keeps
   // allowing the old versions: this is a library, its users may still need them.
   rangeStrategy: "widen",
-  // Everything inside the ranges: one PR for poetry.lock and ci-requirements.txt.
+  // Everything inside the ranges: one PR for uv.lock and ci-requirements.txt.
   lockFileMaintenance: { enabled: true, schedule: ["at any time"] },
   "pip-compile": { managerFilePatterns: ["tools/ci-requirements.txt"] },
   customManagers: [
@@ -39,6 +39,10 @@
       matchPackageNames: ["python"],
       versioning: "regex:^(?<compatibility>\\d+\\.\\d+)\\.(?<patch>\\d+)-slim$",
     },
-    { matchManagers: ["poetry"], matchDepTypes: ["dev"], groupName: "dev dependencies", rangeStrategy: "replace" },
+    // Python versions are added by hand, see above.
+    { matchManagers: ["pep621"], matchDepTypes: ["requires-python"], enabled: false },
+    // Must stay in the same range, else CI can't build offline (see pyproject.toml).
+    { matchPackageNames: ["uv", "uv_build", "uv-build"], groupName: "uv", rangeStrategy: "replace" },
+    { matchManagers: ["pep621"], matchDepTypes: ["dependency-groups"], groupName: "dev dependencies", rangeStrategy: "replace" },
   ],
 }

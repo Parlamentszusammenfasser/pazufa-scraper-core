@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import datetime
 import importlib.util
+import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -17,7 +20,6 @@ assert _spec is not None and _spec.loader is not None
 _module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_module)
 next_version = _module.next_version
-set_pyproject_version = _module.set_pyproject_version
 bump_changelog = _module.bump_changelog
 version_key = _module.version_key
 
@@ -63,11 +65,77 @@ def test_version_key_refuses_other_forms() -> None:
         version_key("v1.0")
 
 
-def test_set_pyproject_version_on_the_real_file() -> None:
-    bumped = set_pyproject_version(
-        (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"), "9.8.7"
+def _run(cwd: Path, *command: str) -> str:
+    return subprocess.run(  # noqa: S603  # fixed commands
+        command, cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout
+
+
+@pytest.fixture
+def release_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A git repo with a locked project without dependencies, so uv stays offline."""
+    if shutil.which("uv") is None or shutil.which("git") is None:
+        pytest.skip("needs uv and git")
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.setenv("UV_PYTHON", sys.executable)
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.3.5"\nrequires-python = ">=3.12"\n',
+        encoding="utf-8",
     )
-    assert tomllib.loads(bumped)["project"]["version"] == "9.8.7"
+    (tmp_path / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## [Unreleased]\n### Fixed\n- a bug\n", encoding="utf-8"
+    )
+    _run(tmp_path, "uv", "lock")
+    _run(tmp_path, "git", "init", "--quiet")
+    _run(tmp_path, "git", "add", ".")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    _run(tmp_path, "git", *identity, "commit", "--quiet", "--message", "fix: a")
+
+    monkeypatch.setattr(_module, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(_module, "PYPROJECT", tmp_path / "pyproject.toml")
+    monkeypatch.setattr(_module, "CHANGELOG", tmp_path / "CHANGELOG.md")
+    monkeypatch.setattr(_module, "UV_LOCK", tmp_path / "uv.lock")
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("version", "changed"),
+    [
+        ("0.4.0rc1", ["pyproject.toml", "uv.lock"]),
+        ("0.4.0", ["CHANGELOG.md", "pyproject.toml", "uv.lock"]),
+    ],
+)
+def test_main_commits_and_tags_a_matching_lockfile(
+    release_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
+    changed: list[str],
+) -> None:
+    monkeypatch.setenv("RELEASE_VERSION", version)
+
+    _module.main()
+
+    pyproject = tomllib.loads((release_repo / "pyproject.toml").read_text("utf-8"))
+    assert pyproject["project"]["version"] == version
+    _run(release_repo, "uv", "lock", "--check")  # raises if uv.lock is outdated
+    committed = _run(release_repo, "git", "show", "--name-only", "--format=", "HEAD")
+    assert committed.split() == changed
+    assert _run(release_repo, "git", "status", "--porcelain") == ""
+    assert _run(release_repo, "git", "tag", "--points-at", "HEAD").strip() == (
+        f"v{version}"
+    )
+
+
+def test_main_refusal_changes_nothing(
+    release_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELEASE_VERSION", "0.3.4")
+
+    with pytest.raises(SystemExit, match="not above"):
+        _module.main()
+
+    assert _run(release_repo, "git", "status", "--porcelain") == ""
+    assert _run(release_repo, "git", "tag") == ""
 
 
 def test_bump_changelog_moves_unreleased_entries() -> None:

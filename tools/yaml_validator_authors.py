@@ -5,10 +5,10 @@ vocabulary before it is merged into the global mappings.
 
 Usage::
 
-    poetry run python -m tools.yaml_validator_authors test_authors.yaml
-    poetry run python -m tools.yaml_validator_authors test_authors.yaml \
+    uv run python -m tools.yaml_validator_authors test_authors.yaml
+    uv run python -m tools.yaml_validator_authors test_authors.yaml \
         extra1.yaml extra2.yaml
-    poetry run python -m tools.yaml_validator_authors test_authors.yaml \
+    uv run python -m tools.yaml_validator_authors test_authors.yaml \
         --match-threshold 85
 """
 

@@ -12,9 +12,9 @@ from its own module:
 
 Run from the CLI, e.g.::
 
-    poetry run python -m tools.yaml_validator_authors candidate.yaml
-    poetry run python -m tools.yaml_validator_organizations candidate.yaml
-    poetry run python -m tools.yaml_validator_tags candidate.yaml
+    uv run python -m tools.yaml_validator_authors candidate.yaml
+    uv run python -m tools.yaml_validator_organizations candidate.yaml
+    uv run python -m tools.yaml_validator_tags candidate.yaml
 
 Or import the functions directly from their modules::
 
