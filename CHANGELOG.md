@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **`make check`** checking is now more robust in that all checks are run even if one of them fails. Also instead of the raw output of the checks a summary is provided in the end.
-- **`make check` shows its live progress and colors on more Windows terminals:** it now also asks the console whether it understands ANSI codes, not only the environment variables.
+
 
 
 
