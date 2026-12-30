@@ -777,7 +777,7 @@ class TestValidateAssignment:
         draft.zp_erstellt = datetime(2024, 3, 9)  # noqa: DTZ001  # naive on purpose
         assert draft.zp_erstellt == datetime(2024, 3, 9, tzinfo=UTC)
         with pytest.raises(ValidationError):
-            draft.typ = "kein-doktyp"  # type: ignore[assignment]
+            draft.typ = "kein-doktyp"  # ty: ignore[invalid-assignment]
         assert draft.typ is None
 
 
