@@ -2234,7 +2234,7 @@ wheels = [
 
 [[package]]
 name = "pazufa-corelib"
-version = "0.3.7"
+version = "0.3.8rc1"
 source = { editable = "." }
 dependencies = [
     { name = "attrs" },
