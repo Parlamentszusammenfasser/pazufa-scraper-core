@@ -81,7 +81,7 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 
 ## Tech Stack
 
-- **Python 3.12 to 3.15** (3.12 is the minimum and the target of ruff and mypy); local development uses 3.15 (`.python-version`)
+- **Python 3.12 to 3.15** (3.12 is the minimum and the target of ruff and ty); local development uses 3.15 (`.python-version`)
 - **uv** for dependency management and builds
 - **Pydantic v2** for validation and structured models
 - **pytest**, **pytest-asyncio**, **pytest-cov** for testing
