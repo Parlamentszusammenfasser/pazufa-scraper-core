@@ -8,8 +8,8 @@ Use [SETUP.md](SETUP.md) for installation. Place in depth documentation in the [
 
 Contributor and maintainer commands live here.
 
-Install Poetry first if it is not already available:
-[https://python-poetry.org/docs/#installation](https://python-poetry.org/docs/#installation)
+Install uv first if it is not already available:
+[https://docs.astral.sh/uv/getting-started/installation/](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```bash
 git clone https://codeberg.org/PaZuFa/pazufa-scraper-core.git
@@ -34,7 +34,7 @@ make check
 | `pytest --cov`      | Tests with coverage report            | `make coverage`         |
 | `pip-audit`         | Dependency vulnerability scan         | `make security`         |
 | `pylic`             | Dependency license compliance check   | `make licenses`         |
-| `poetry` (>= 2.4)   | Update `poetry.lock`, min. 7 days old | `make update-deps`      |
+| `uv`                | Update `uv.lock`, min. 7 days old     | `make update-deps`      |
 | `datamodel-codegen` | Regenerate API models/client          | `make generate`         |
 | `datamodel-codegen` | Regenerate the all-optional mirror    | `make generate-working-models` |
 | `detect-secrets`    | Fail on secrets not in the baseline   | `make secrets-scan`     |
@@ -79,8 +79,8 @@ Exceptions:
 To run tests for a specific file or directory:
 
 ```bash
-poetry run pytest tests/test_specific.py
-poetry run pytest tests/test_specific.py::test_function
+uv run pytest tests/test_specific.py
+uv run pytest tests/test_specific.py::test_function
 ```
 
 ## Language
@@ -111,9 +111,9 @@ Merging to `main` publishes nothing. A maintainer cuts a release by hand:
 1. Check that `## [Unreleased]` in CHANGELOG.md is complete.
 2. In Woodpecker, run the pipeline manually on `main`, optionally with the variable `RELEASE_VERSION`
    (`0.4.0`, or `0.4.0rc1` for a TestPyPI pre-release).
-3. After all checks pass, the `release` step runs [tools/release.py](tools/release.py): it sets the version in
-   `pyproject.toml`, turns `[Unreleased]` into `[X.Y.Z] - DD.MM.YYYY` (final releases only), commits
-   `chore(release): vX.Y.Z`, tags `vX.Y.Z` and pushes both to `main`.
+3. After all checks pass, the `prepare-release` step runs [tools/release.py](tools/release.py): it sets the version in
+   `pyproject.toml` and `uv.lock` (`uv version`), turns `[Unreleased]` into `[X.Y.Z] - DD.MM.YYYY` (final releases only), commits
+   `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The `push-release` step pushes both to `main`.
 4. The tag pipeline checks that the tag matches `pyproject.toml`, final tags are on `main` and the version is not
    published yet, then uploads `vX.Y.ZrcN` to TestPyPI and `vX.Y.Z` to PyPI.
 

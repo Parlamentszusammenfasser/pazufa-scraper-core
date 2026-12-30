@@ -26,21 +26,25 @@ steps:
   - name: setup
     image: *python_image
     environment:
-      POETRY_VIRTUALENVS_IN_PROJECT: "true"
-      POETRY_INSTALLER_PARALLEL: "true"
       PIP_ONLY_BINARY: ":all:"
+      UV_NO_BUILD: "true"
+      UV_PYTHON: python # the image's, not .python-version
+      UV_PYTHON_DOWNLOADS: never
+      UV_LINK_MODE: copy # cache and workspace are on different file systems
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
-      - poetry install --with dev --no-interaction --sync
+      - uv sync --frozen # check-lock reports an outdated uv.lock
 
   - name: check-lock
     image: *python_image
     depends_on: [setup]
     environment:
       PIP_ONLY_BINARY: ":all:"
+      UV_PYTHON: python # the image's, not .python-version
+      UV_PYTHON_DOWNLOADS: never
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
-      - poetry check --lock
+      - uv lock --check
 
   - name: format-and-type-check
     image: *python_image

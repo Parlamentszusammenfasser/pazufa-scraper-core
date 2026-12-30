@@ -1,5 +1,6 @@
-POETRY := poetry run
-RUN_CHECKS := $(POETRY) python -m tools.run_checks
+# --locked: fail on an outdated uv.lock instead of rewriting it.
+UV_RUN := uv run --locked
+RUN_CHECKS := $(UV_RUN) python -m tools.run_checks
 # Steps `make check` runs in parallel; the runner needs 1 for verbose output.
 J ?= 4
 
@@ -25,14 +26,14 @@ help:
 	@echo "  generate-client Regenerate the OpenAPI client"
 	@echo "  clean          Remove build artifacts and caches"
 	@echo "  install        Install dev dependencies"
-	@echo "  update-deps    Update poetry.lock to releases at least 7 days old"
-	@echo "  ci-requirements Update the hash-pinned CI tools (needs uv)"
+	@echo "  update-deps    Update uv.lock to releases at least 7 days old"
+	@echo "  ci-requirements Update the hash-pinned CI tools"
 	@echo "  secrets-scan   Check the tracked files against the baseline (non-zero exit if new secrets found)"
 	@echo "  secrets-update Create or update the .secrets.baseline file"
 	@echo "  secrets-audit  Interactively audit the .secrets.baseline file"
 
 # The steps and their commands live in tools/run_checks.py (also usable without
-# make: poetry run python -m tools.run_checks). `make -v` is Make's own flag,
+# make: uv run python -m tools.run_checks). `make -v` is Make's own flag,
 # hence V=1 for verbose.
 check:
 	$(RUN_CHECKS) $(if $(V),-v,-j $(J)) $(if $(ERRORS),--errors $(ERRORS)) $(if $(WARNINGS),--show-warnings)
@@ -52,27 +53,27 @@ licenses:
 	$(RUN_CHECKS) -v licenses
 
 test:
-	$(POETRY) pytest -v
+	$(UV_RUN) pytest -v
 
 coverage:
-	$(POETRY) pytest --cov=pazufa_corelib --cov-report=term-missing --cov-report=xml
+	$(UV_RUN) pytest --cov=pazufa_corelib --cov-report=term-missing --cov-report=xml
 
 format:
-	$(POETRY) ruff check --fix
-	$(POETRY) ruff format
+	$(UV_RUN) ruff check --fix
+	$(UV_RUN) ruff format
 
 generate: generate-models generate-working-models generate-client
 
 generate-models:
-	$(POETRY) datamodel-codegen
+	$(UV_RUN) datamodel-codegen
 
 # Runs after generate-models only by convention; its source is the handcrafted
 # api_model.py, not the spec, so update that first when the API changes.
 generate-working-models:
-	$(POETRY) python tools/generate_working_models.py
+	$(UV_RUN) python tools/generate_working_models.py
 
 generate-client:
-	$(POETRY) python tools/generate_openapi_client.py
+	$(UV_RUN) python tools/generate_openapi_client.py
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
@@ -81,24 +82,24 @@ clean:
 	rm -rf dist/ coverage.xml
 
 install:
-	poetry install --with dev
+	uv sync --locked
 
-# Only releases at least a week old, so a compromised one has time to be pulled.
-# A fixed vulnerability beats that rule; exempt the package to get the fix:
-#   POETRY_SOLVER_MIN_RELEASE_AGE_EXCLUDE=filelock make update-deps
+# The 7 days and how to exempt a package from them: [tool.uv] in pyproject.toml.
 update-deps:
-	@poetry config solver.min-release-age > /dev/null  # fails on Poetry < 2.4, which would ignore the rule
-	POETRY_SOLVER_MIN_RELEASE_AGE=7 poetry update --with dev
+	uv lock --upgrade
+	uv sync --locked
 
-# Settings: tools/uv.toml. Named here, as uv would only read those next to pyproject.toml.
+# Renovate runs the command from the header of ci-requirements.txt; settings it
+# rejects as command line options are in pyproject.toml.
 ci-requirements:
-	cd tools && UV_CONFIG_FILE=uv.toml uv pip compile ci-requirements.in --output-file=ci-requirements.txt --upgrade --quiet
+	cd tools && uv pip compile ci-requirements.in --output-file=ci-requirements.txt \
+	  --generate-hashes --universal --python-version=3.12 --upgrade --quiet
 
 secrets-scan:
 	$(RUN_CHECKS) -v secrets-scan
 
 secrets-update:
-	$(POETRY) detect-secrets scan --baseline .secrets.baseline
+	$(UV_RUN) detect-secrets scan --baseline .secrets.baseline
 
 secrets-audit:
-	$(POETRY) detect-secrets audit .secrets.baseline
+	$(UV_RUN) detect-secrets audit .secrets.baseline

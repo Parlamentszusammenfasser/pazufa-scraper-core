@@ -1,9 +1,0 @@
-# For `make ci-requirements` and Renovate, which runs the command from the header of
-# ci-requirements.txt and rejects some of these settings as command line options.
-[pip]
-generate-hashes = true
-universal = true
-python-version = "3.12"
-only-binary = [":all:"]
-# Only releases at least 7 days old, so a compromised one has time to be pulled.
-exclude-newer = "7 days"

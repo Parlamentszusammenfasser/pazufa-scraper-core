@@ -5,8 +5,8 @@ vocabulary before it is merged into the global mappings.
 
 Usage::
 
-    poetry run python -m tools.yaml_validator_tags test_tags.yaml
-    poetry run python -m tools.yaml_validator_tags test_tags.yaml \
+    uv run python -m tools.yaml_validator_tags test_tags.yaml
+    uv run python -m tools.yaml_validator_tags test_tags.yaml \
         extra1.yaml extra2.yaml
 """
 

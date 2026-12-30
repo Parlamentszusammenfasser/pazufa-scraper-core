@@ -145,8 +145,9 @@ def main() -> None:
 
         run(
             [
-                "poetry",
+                "uv",
                 "run",
+                "--locked",
                 "openapi-python-client",
                 "generate",
                 "--path",
@@ -169,8 +170,8 @@ def main() -> None:
             shutil.rmtree(DEST)
         shutil.copytree(src_pkg, DEST)
 
-    run(["poetry", "run", "ruff", "check", "--select", "I", "--fix", str(DEST)])
-    run(["poetry", "run", "ruff", "format", str(DEST)])
+    run(["uv", "run", "--locked", "ruff", "check", "--select", "I", "--fix", str(DEST)])
+    run(["uv", "run", "--locked", "ruff", "format", str(DEST)])
 
 
 if __name__ == "__main__":

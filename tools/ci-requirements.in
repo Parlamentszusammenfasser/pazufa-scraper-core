@@ -1,4 +1,5 @@
 # Tools CI installs with pip: hash-pinned in ci-requirements.txt, since they run
 # in the release path. Refresh with `make ci-requirements`.
-poetry>=2.5,<3
+# uv: same range as uv_build in pyproject.toml.
+uv>=0.13.13,<0.14
 twine>=7,<8

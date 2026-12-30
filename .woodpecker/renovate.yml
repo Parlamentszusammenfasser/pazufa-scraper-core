@@ -17,8 +17,6 @@ steps:
       RENOVATE_PLATFORM: forgejo
       RENOVATE_ENDPOINT: https://codeberg.org
       RENOVATE_REPOSITORIES: ${CI_REPO}
-      # Else uv ignores tools/uv.toml and drops the hashes (see Makefile).
-      RENOVATE_CUSTOM_ENV_VARIABLES: '{"UV_CONFIG_FILE": "uv.toml"}'
       # Access token of the bot account. Setup: SETUP.md, "Weekly run".
       RENOVATE_TOKEN:
         from_secret: renovate_token  # pragma: allowlist secret
