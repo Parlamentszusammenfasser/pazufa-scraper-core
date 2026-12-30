@@ -22,5 +22,7 @@ steps:
       # Access token of the bot account. Setup: SETUP.md, "Weekly run".
       RENOVATE_TOKEN:
         from_secret: renovate_token  # pragma: allowlist secret
+    # The image isn't root, so it can't create the default directory without a clone.
+    directory: /tmp
     commands:
       - renovate
