@@ -1,13 +1,17 @@
 """Tests for API client helpers."""
 
+import json
 import logging
+from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
+from typing import Any
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from pazufa_corelib.api_helpers import (
+    BackendRuleError,
     FutureStationError,
     IncompleteDokumentError,
     MissingDateError,
@@ -372,3 +376,252 @@ def test_sitzungstag_rejects_naive_now() -> None:
             [_sitzung()],
             now=datetime(2026, 1, 1),  # noqa: DTZ001  # naive datetime is the rejection case under test
         )
+
+
+# ---------------------------------------------------------------------------
+# Rules for Stationen, lists and texts, checked against backend 1.0.0
+# ---------------------------------------------------------------------------
+
+VEREIN = {"organisation": "Verein"}
+LINK = "https://example.com/x"
+
+
+def _data() -> dict[str, Any]:
+    """Return the JSON of an uploadable Vorgang with two Stationen."""
+    data: dict[str, Any] = json.loads(
+        _vorgang(NOW - timedelta(days=2), NOW - timedelta(days=1)).model_dump_json()
+    )
+    first, second = data["stationen"]
+    first["dokumente"] = [json.loads(_dokument().model_dump_json())]
+    second["typ"] = "parl-initiativ"
+    return data
+
+
+def _lobbyregister(interne_id: str) -> dict[str, Any]:
+    return {
+        "organisation": VEREIN,
+        "interne_id": interne_id,
+        "intention": "Mehr Tests",
+        "link": LINK,
+        "betroffene_drucksachen": ["18/1"],
+    }
+
+
+def _violations(change: Callable[[dict[str, Any]], object]) -> list[str]:
+    """Return the locations of all violations after changing a valid Vorgang."""
+    data = _data()
+    change(data)
+    vorgang = Vorgang.model_validate(data)
+    try:
+        validate_for_upload(vorgang, now=NOW)
+    except BackendRuleError as error:
+        return [violation.location for violation in error.violations]
+    return []
+
+
+def _set_station(index: int, **fields: Any) -> Callable[[dict[str, Any]], object]:
+    return lambda data: data["stationen"][index].update(fields)
+
+
+def _set_dokument(**fields: Any) -> Callable[[dict[str, Any]], object]:
+    return lambda data: data["stationen"][0]["dokumente"][0].update(fields)
+
+
+def _set(**fields: Any) -> Callable[[dict[str, Any]], object]:
+    return lambda data: data.update(fields)
+
+
+@pytest.mark.parametrize(
+    ("change", "location"),
+    [
+        (
+            _set_station(0, zp_modifiziert="2020-01-01T00:00:00Z"),
+            "stationen[0].zp_modifiziert",
+        ),
+        (_set_station(0, gremium_federf=False), "stationen[0].gremium_federf"),
+        (_set_station(1, typ="sonstig"), "stationen[1].typ"),
+        (
+            lambda d: d["stationen"][1]["gremium"].update(parlament="NW"),
+            "stationen",
+        ),
+        (_set(schlagworte=["a", "b", "a"]), "schlagworte[2]"),
+        (_set(links=[LINK, LINK]), "links[1]"),
+        (_set(sachgebiete=[1000, 1000]), "sachgebiete[1]"),
+        (
+            _set(initiatoren=[VEREIN, VEREIN | {"fachgebiet": "Recht"}]),
+            "initiatoren[1]",
+        ),
+        (
+            _set(lobbyregister=[_lobbyregister("1"), _lobbyregister("2")]),
+            "lobbyregister[1]",
+        ),
+        (
+            _set(
+                zusammenfassung=[
+                    {"typ": "kurz", "inhalt": "a"},
+                    {"typ": "kurz", "inhalt": "b"},
+                ]
+            ),
+            "zusammenfassung[1]",
+        ),
+        (
+            _set_dokument(
+                hash=[
+                    {
+                        "mime": "application/pdf",
+                        "strategy": "sha256+bytes",
+                        "value": digit * 64,
+                    }
+                    for digit in "ab"
+                ]
+            ),
+            "stationen[0].dokumente[0].hash[1]",
+        ),
+        (_set_dokument(hash=[]), "stationen[0].dokumente[0].hash"),
+        (
+            lambda d: d["stationen"][0]["dokumente"].append(
+                d["stationen"][0]["dokumente"][0]
+            ),
+            "stationen[0].dokumente[1]",
+        ),
+        (_set(titel="Gesetz <b>neu</b>"), "titel"),
+        (_set(schlagworte=["ok", "<br/>"]), "schlagworte[1]"),
+        (_set_dokument(vorwort="<p>x</p>"), "stationen[0].dokumente[0].vorwort"),
+        (_set_dokument(volltext="a\0b"), "stationen[0].dokumente[0].volltext"),
+        (
+            _set(
+                lobbyregister=[
+                    _lobbyregister("1") | {"betroffene_drucksachen": ["18/1\0"]}
+                ]
+            ),
+            "lobbyregister[0].betroffene_drucksachen[0]",
+        ),
+    ],
+)
+def test_upload_rejects_broken_backend_rules(
+    change: Callable[[dict[str, Any]], object], location: str
+) -> None:
+    assert _violations(change) == [location]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda _: None,
+        _set_station(1, typ="parl-ausschber", gremium_federf=True),
+        _set_dokument(volltext="<p>Text</p>"),
+        _set(schlagworte=["Klima", "klima"]),
+        _set(initiatoren=[VEREIN, VEREIN | {"person": "A. Muster"}]),
+        _set(
+            lobbyregister=[_lobbyregister("1") | {"betroffene_drucksachen": ["<b>x"]}]
+        ),
+        _set(touched_by=[{"key": "a", "scraper_id": str(uuid4())}] * 2),
+        lambda d: d["stationen"][0].update(
+            stellungnahmen=d["stationen"][0]["dokumente"]
+        ),
+    ],
+)
+def test_upload_accepts_what_the_backend_accepts(
+    change: Callable[[dict[str, Any]], object],
+) -> None:
+    assert _violations(change) == []
+
+
+@pytest.mark.parametrize(
+    ("other", "allowed"), [("BR", True), ("BV", False), ("NW", False)]
+)
+def test_upload_mixes_only_bundestag_and_bundesrat(other: str, allowed: bool) -> None:
+    def change(data: dict[str, Any]) -> None:
+        data["stationen"][0]["gremium"]["parlament"] = "BT"
+        data["stationen"][1]["gremium"]["parlament"] = other
+
+    assert _violations(change) == ([] if allowed else ["stationen"])
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "tiebreaker", "allowed"),
+    [
+        ("09:30:15.100", "09:30:15.400", None, False),
+        ("09:30:15.500", "09:30:16.000", None, False),
+        ("09:30:15.400", "09:30:16.000", None, True),
+        ("09:30:15.000", "09:30:15.000", 1, True),
+    ],
+)
+def test_upload_compares_zp_start_in_whole_seconds(
+    first: str, second: str, tiebreaker: int | None, allowed: bool
+) -> None:
+    def change(data: dict[str, Any]) -> None:
+        data["stationen"][0]["zp_start"] = f"2026-03-02T{first}Z"
+        data["stationen"][1]["zp_start"] = f"2026-03-02T{second}Z"
+        data["stationen"][1]["meta_tiebreaker"] = tiebreaker
+
+    assert _violations(change) == ([] if allowed else ["stationen[1].zp_start"])
+
+
+def test_upload_reports_all_violations_at_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    data = _data()
+    api_id = str(uuid4())
+    for station in data["stationen"]:
+        station["api_id"] = api_id
+    data["titel"] = "<b>x</b>"
+    data["schlagworte"] = ["a", "a"]
+
+    with (
+        caplog.at_level(logging.WARNING, logger=HELPERS_LOGGER),
+        pytest.raises(BackendRuleError) as exc_info,
+    ):
+        validate_for_upload(Vorgang.model_validate(data), now=NOW)
+
+    assert sorted(str(violation) for violation in exc_info.value.violations) == [
+        "schlagworte[1] is a duplicate of schlagworte[0]",
+        "stationen[1].api_id is the same as in stationen[0]",
+        "titel contains HTML",
+    ]
+    assert "is not uploadable: 3 value(s)" in caplog.text
+
+
+# Every example was sent to backend 1.0.0.
+@pytest.mark.parametrize(
+    ("text", "is_html"),
+    [
+        ("a<b>c", True),
+        ("x </b> y", True),
+        ("<br/>", True),
+        ("<foo@bar.de>", True),
+        ("§ 1 <neu>", True),
+        ("<!-- x -->", True),
+        ("<!x", True),
+        ("<?xml", True),
+        ("</ x", True),
+        ("a <b", False),
+        ("</b", False),
+        ("< b>", False),
+        ("<1>", False),
+        ("<ä>", False),
+        ("</>", False),
+        ("a < b und c > d", False),
+        ("&lt;b&gt;", False),
+    ],
+)
+def test_upload_finds_the_same_html_as_the_backend(text: str, is_html: bool) -> None:
+    assert _violations(_set(titel=text)) == (["titel"] if is_html else [])
+
+
+def test_sitzungstag_reports_all_violations_at_once() -> None:
+    first, second = _sitzung(), _sitzung()
+    first.api_id = second.api_id = uuid4()
+    first.titel = "<b>Sitzung</b>"
+    second.tops = [Top(nummer=1, titel="TOP"), Top(nummer=1, titel="TOP")]
+
+    with pytest.raises(BackendRuleError) as exc_info:
+        validate_sitzungstag_for_upload(
+            Parlament.BW, NOW.date(), [first, second], now=NOW
+        )
+
+    assert [violation.location for violation in exc_info.value.violations] == [
+        "sitzungen[1].api_id",
+        "sitzungen[0].titel",
+        "sitzungen[1].tops[1]",
+    ]

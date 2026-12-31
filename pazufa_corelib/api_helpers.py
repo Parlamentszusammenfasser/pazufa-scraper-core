@@ -12,22 +12,39 @@ must not apply when the same models are used to read data back.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import UUID
+
+from pydantic import BaseModel
+
+from pazufa_corelib.api_model import (
+    Autor,
+    DokumentHash,
+    Lobbyregistereintrag,
+    Parlament,
+    Stationstyp,
+    Zusammenfassungstupel,
+)
 
 if TYPE_CHECKING:
     from pazufa_corelib.api_model import (
         Dokument,
         DokumentOrApiId,
-        Parlament,
         Sitzung,
         Station,
         Vorgang,
     )
 
 LOGGER = logging.getLogger(__name__)
+
+# What the backend's HTML check finds: comments and the like count even if they are
+# not closed, tags only with a ``>``. "a < b" is no HTML.
+_HTML_COMMENT = re.compile(r"<[!?]|</[^a-zA-Z>]")
+_HTML_TAG_START = re.compile(r"</?[a-zA-Z]")
+_HTML_ALLOWED = frozenset({"volltext", "betroffene_drucksachen"})
 
 
 class UploadValidationError(ValueError):
@@ -105,6 +122,37 @@ class IncompleteDokumentError(UploadValidationError):
         )
 
 
+class RuleViolation(NamedTuple):
+    """One value the backend would reject.
+
+    Attributes:
+        location: Path of the value, e.g. ``stationen[0].gremium_federf``.
+        problem: What is wrong with it.
+    """
+
+    location: str
+    problem: str
+
+    def __str__(self) -> str:
+        """Return location and problem."""
+        return f"{self.location} {self.problem}"
+
+
+class BackendRuleError(UploadValidationError):
+    """Values break rules of the backend that the models don't check.
+
+    Attributes:
+        violations: Every violation that was found.
+    """
+
+    def __init__(self, violations: list[RuleViolation]) -> None:
+        self.violations = violations
+        super().__init__(
+            f"{len(violations)} value(s) the backend would reject: "
+            + "; ".join(str(v) for v in violations)
+        )
+
+
 class PastSitzungstagError(UploadValidationError):
     """The day is too old: the backend ignores it, but still answers 201.
 
@@ -150,7 +198,7 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
     """Check upload-only backend rules on a `Vorgang` right before sending it.
 
     These rules are deliberately not model validators: one depends on the clock,
-    the other covers fields the spec lists as optional, and downloads must still
+    others cover fields the spec lists as optional, and downloads must still
     parse.
     Call this as late as possible, since the result depends on the clock.
 
@@ -164,6 +212,18 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
       to contain the Dokumente themselves, not just their api ids.
     * **No-Past-Stations-Rule** — no Station may have a ``zp_start`` after
       now. A ``zp_start`` exactly equal to ``now`` is accepted.
+    * **Stationen** — ``zp_modifiziert`` is not before ``zp_start``;
+      ``gremium_federf`` is only set for ``parl-ausschber``; no type ``sonstig``;
+      no ``api_id`` twice; all of one parliament, except that ``BT`` and ``BR`` can
+      be mixed. Stationen of different types need a different ``zp_start``, in
+      whole seconds, or a different ``meta_tiebreaker``.
+    * **Lists** — no duplicates. Autoren are the same if ``organisation`` and
+      ``person`` are. Only one ``zusammenfassung`` per ``typ``, one hash per
+      ``strategy`` (and at least one), one ``lobbyregister`` entry per organisation.
+    * **Texts** — no HTML except in ``volltext``, and no NUL characters.
+
+    Not checked: whether the order of the Stationen fits the type of the Vorgang,
+    and conflicts with stored data. Only the backend knows both.
 
     Args:
         vorgang: The Vorgang about to be uploaded.
@@ -178,6 +238,8 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
             instead of the Dokument. The exception lists all in ``locations``.
         FutureStationError: If one or more Stationen start after ``now``. The
             exception carries the offending Stationen in ``stationen``.
+        BackendRuleError: If one of the rules for Stationen, lists or texts is
+            broken. The exception lists all cases in ``violations``.
     """
     now = _resolve_now(now)
     _reject_missing_dates(
@@ -200,6 +262,11 @@ def validate_for_upload(vorgang: Vorgang, *, now: datetime | None = None) -> Non
             now.isoformat(),
         )
         raise FutureStationError(future, now)
+
+    _reject_violations(
+        [*_station_violations(vorgang), *_value_violations(vorgang)],
+        what=f"Vorgang {vorgang.api_id}",
+    )
 
 
 def validate_sitzungstag_for_upload(
@@ -226,6 +293,8 @@ def validate_sitzungstag_for_upload(
       themselves, not just their api ids.
     * **Same day and parliament** — every ``termin`` has to be on ``datum`` in
       UTC, and every Gremium has to belong to ``parlament``.
+    * **Lists and texts** — the same rules as in `validate_for_upload`, and no
+      ``api_id`` twice.
 
     Args:
         parlament: The parliament whose day is replaced.
@@ -242,6 +311,8 @@ def validate_sitzungstag_for_upload(
         IncompleteDokumentError: If a Sitzung or TOP contains the api id of a
             Dokument instead of the Dokument. The exception lists all in
             ``locations``.
+        BackendRuleError: If one of the rules for lists or texts is broken. The
+            exception lists all cases in ``violations``.
         UploadValidationError: If ``sitzungen`` is empty, or a Sitzung belongs to
             another day or parliament.
     """
@@ -277,6 +348,11 @@ def validate_sitzungstag_for_upload(
             f"{len(misplaced)} Sitzung(en) do not belong to {parlament} on {datum} "
             f"(UTC): {', '.join(misplaced)}"
         )
+
+    violations = list(_repeated_api_ids(sitzungen, "sitzungen"))
+    for i, sitzung in enumerate(sitzungen):
+        violations += _value_violations(sitzung, f"sitzungen[{i}]")
+    _reject_violations(violations, what=f"Sitzungstag {parlament} {datum}")
 
 
 def _missing_vorgang_dates(vorgang: Vorgang) -> Iterator[MissingDate]:
@@ -344,6 +420,133 @@ def _missing_dokument_dates(
         for field in ("zp_modifiziert", "zp_referenz"):
             if getattr(dokument, field) is None:
                 yield MissingDate(f"{location}[{i}]", dokument, field)
+
+
+def _station_violations(vorgang: Vorgang) -> Iterator[RuleViolation]:
+    """Yield what the backend rejects about the Stationen of a Vorgang."""
+    yield from _repeated_api_ids(vorgang.stationen, "stationen")
+
+    first_at: dict[tuple[datetime, int | None], tuple[int, Stationstyp]] = {}
+    for i, station in enumerate(vorgang.stationen):
+        location = f"stationen[{i}]"
+        if station.typ == Stationstyp.sonstig:
+            yield RuleViolation(f"{location}.typ", "must not be 'sonstig'")
+        if (
+            station.gremium_federf is not None
+            and station.typ != Stationstyp.parl_ausschber
+        ):
+            yield RuleViolation(
+                f"{location}.gremium_federf",
+                f"is only allowed for '{Stationstyp.parl_ausschber}'",
+            )
+        if station.zp_start is None:
+            continue
+        if station.zp_modifiziert and station.zp_modifiziert < station.zp_start:
+            yield RuleViolation(f"{location}.zp_modifiziert", "is before zp_start")
+        # The backend orders the Stationen by these two values.
+        position = (_round_to_second(station.zp_start), station.meta_tiebreaker)
+        first, first_typ = first_at.setdefault(position, (i, station.typ))
+        if station.typ != first_typ:
+            yield RuleViolation(
+                f"{location}.zp_start",
+                f"is the same second as in stationen[{first}] of another type, "
+                "set different values for meta_tiebreaker",
+            )
+
+    parliaments = {station.gremium.parlament for station in vorgang.stationen}
+    if len(parliaments) > 1 and not parliaments <= {Parlament.BT, Parlament.BR}:
+        names = ", ".join(sorted(parliaments))
+        yield RuleViolation("stationen", f"belong to different parliaments: {names}")
+
+
+def _repeated_api_ids(
+    objects: Sequence[Station] | Sequence[Sitzung], location: str
+) -> Iterator[RuleViolation]:
+    """Yield every api id that an earlier object of the list already has."""
+    first: dict[UUID, int] = {}
+    for i, obj in enumerate(objects):
+        if obj.api_id is not None and first.setdefault(obj.api_id, i) != i:
+            yield RuleViolation(
+                f"{location}[{i}].api_id",
+                f"is the same as in {location}[{first[obj.api_id]}]",
+            )
+
+
+def _value_violations(
+    value: Any, location: str = "", field: str = ""
+) -> Iterator[RuleViolation]:
+    """Yield forbidden texts and duplicates in a model and everything inside it.
+
+    Args:
+        value: A model, or the value of one of its fields.
+        location: Path of ``value``, empty for the outermost model.
+        field: Name of the field that contains ``value``.
+    """
+    if isinstance(value, BaseModel):
+        for name, child in value:
+            path = f"{location}.{name}" if location else name
+            yield from _value_violations(child, path, name)
+    elif isinstance(value, list):
+        if field == "hash" and not value:
+            yield RuleViolation(location, "must not be empty")
+        if field != "touched_by":  # the backend ignores it
+            yield from _duplicates(value, location)
+        for i, child in enumerate(value):
+            yield from _value_violations(child, f"{location}[{i}]", field)
+    elif isinstance(value, str):
+        if "\0" in value:
+            yield RuleViolation(location, "contains a NUL character")
+        if field not in _HTML_ALLOWED and _contains_html(value):
+            yield RuleViolation(location, "contains HTML")
+
+
+def _duplicates(entries: list[Any], location: str) -> Iterator[RuleViolation]:
+    """Yield every entry that the backend takes for the same as an earlier one."""
+    seen: list[Any] = []  # not a set, because models are not hashable
+    for i, entry in enumerate(entries):
+        identity = _identity(entry)
+        if identity in seen:
+            yield RuleViolation(
+                f"{location}[{i}]",
+                f"is a duplicate of {location}[{seen.index(identity)}]",
+            )
+        seen.append(identity)
+
+
+def _identity(entry: Any) -> Any:
+    """Return the part of a list entry that has to be unique."""
+    match entry:
+        case Autor():
+            return entry.organisation, entry.person
+        case Lobbyregistereintrag():
+            return _identity(entry.organisation)
+        case Zusammenfassungstupel():
+            return entry.typ
+        case DokumentHash():
+            return entry.strategy
+        case _:
+            return entry
+
+
+def _contains_html(text: str) -> bool:
+    """Return whether the backend would find HTML in a text."""
+    if _HTML_COMMENT.search(text):
+        return True
+    tag = _HTML_TAG_START.search(text)
+    return tag is not None and text.find(">", tag.end()) != -1
+
+
+def _round_to_second(value: datetime) -> datetime:
+    """Round half up, as the backend does before comparing."""
+    return (value + timedelta(milliseconds=500)).replace(microsecond=0)
+
+
+def _reject_violations(violations: list[RuleViolation], *, what: str) -> None:
+    """Log and raise if there are any violations."""
+    if violations:
+        error = BackendRuleError(violations)
+        LOGGER.warning("%s is not uploadable: %s", what, error)
+        raise error
 
 
 def _reject_missing_dates(dates: Iterable[MissingDate], *, what: str) -> None:
