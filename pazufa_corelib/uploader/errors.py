@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 
-from .result import UploadOutcome, UploadResult
+from .result import BackendStatus, UploadOutcome, UploadResult
 
 _MAX_BODY_IN_MESSAGE = 500
 
@@ -60,6 +60,20 @@ class UploadConflictError(UploadError):
     causes are an ambiguous match, a Station that belongs to another Vorgang, or a
     violated database constraint.
     """
+
+
+class BackendUnavailableError(RuntimeError):
+    """The backend can't take uploads: it is unavailable or rejects the API key.
+
+    Not an `UploadError`, because no object was sent.
+
+    Attributes:
+        status: Result of the check, to tell the two causes apart.
+    """
+
+    def __init__(self, status: BackendStatus) -> None:
+        self.status = status
+        super().__init__(f"The backend can't take uploads: {status}")
 
 
 def classify_response(status_code: int, body: str = "") -> UploadOutcome:

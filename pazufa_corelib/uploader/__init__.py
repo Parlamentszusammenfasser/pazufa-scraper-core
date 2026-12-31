@@ -1,15 +1,17 @@
 """Uploading Vorgänge and Sitzungen to the backend."""
 
 from .errors import (
+    BackendUnavailableError,
     UploadAuthError,
     UploadConflictError,
     UploadError,
     classify_response,
     error_from_result,
 )
-from .result import UploadOutcome, UploadResult, ValidationOutcome
+from .result import BackendStatus, UploadOutcome, UploadResult, ValidationOutcome
 
 __all__ = [
+    "BackendUnavailableError",
     "UploadAuthError",
     "UploadConflictError",
     "UploadError",
@@ -18,4 +20,5 @@ __all__ = [
     "ValidationOutcome",
     "classify_response",
     "error_from_result",
+    "BackendStatus",
 ]

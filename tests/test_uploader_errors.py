@@ -3,6 +3,8 @@
 import pytest
 
 from pazufa_corelib.uploader import (
+    BackendStatus,
+    BackendUnavailableError,
     UploadAuthError,
     UploadConflictError,
     UploadError,
@@ -155,3 +157,14 @@ def test_error_message_shortens_long_responses_but_keeps_the_body() -> None:
 def test_successful_result_is_no_error(outcome: UploadOutcome) -> None:
     with pytest.raises(ValueError, match="Not a failed upload"):
         error_from_result(_result(outcome, 201), payload=b"")
+
+
+@pytest.mark.parametrize(
+    "status", [BackendStatus.UNAVAILABLE, BackendStatus.UNAUTHORIZED]
+)
+def test_backend_unavailable_error_names_the_status(status: BackendStatus) -> None:
+    error = BackendUnavailableError(status)
+
+    assert error.status is status
+    assert str(error) == f"The backend can't take uploads: {status.value}"
+    assert not isinstance(error, UploadError)

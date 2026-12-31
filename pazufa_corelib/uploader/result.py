@@ -70,3 +70,9 @@ class UploadResult:
     payload_bytes: int
     sent_bytes: int
     compressed: bool
+
+class BackendStatus(StrEnum):
+    """Result of the latest Connection Attempt to the Backend."""
+    AVAILABLE = auto()
+    UNAVAILABLE = auto()
+    UNAUTHORIZED = auto()
