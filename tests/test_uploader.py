@@ -1,17 +1,21 @@
 """Tests for the Uploader, with a mocked backend."""
 
 import asyncio
+import gzip
+import json
 import logging
 import traceback
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from pydantic import AnyHttpUrl, SecretStr, ValidationError
+from pydantic import AnyHttpUrl, SecretStr, TypeAdapter, ValidationError
 
 from pazufa_corelib.api_client import models as client_models
 from pazufa_corelib.api_convert import to_api_model
@@ -34,10 +38,14 @@ from pazufa_corelib.api_model_working import (
 from pazufa_corelib.uploader import (
     BackendStatus,
     BackendUnavailableError,
+    UploadAuthError,
+    UploadConflictError,
+    Uploader,
+    UploadError,
     UploadOutcome,
     ValidationOutcome,
 )
-from pazufa_corelib.uploader.uploader import Uploader
+from pazufa_corelib.uploader import uploader as uploader_module
 
 UPLOADER_LOGGER = "pazufa_corelib.uploader.uploader"
 API_KEY = "test-key"  # pragma: allowlist secret
@@ -137,6 +145,12 @@ def test_api_key_is_hidden(api_key: str | SecretStr) -> None:
 
 
 SCRAPER_ID = UUID("7d3c1f0a-5b1e-4c53-9f0e-2a6d8c4b1e90")
+
+
+@pytest.mark.parametrize("api_key", ["", " \n", SecretStr(""), None])
+def test_rejects_an_empty_api_key(api_key: Any) -> None:
+    with pytest.raises(ValueError, match="api_key is empty"):
+        _uploader("https://api.example.com", api_key)
 
 
 @pytest.mark.parametrize(
@@ -313,6 +327,9 @@ async def test_close_logs_the_stats_once_and_keeps_them(
     assert caplog.messages == [
         "Uploader closed: uploads={'vorgang/stored': 3} validations={}"
     ]
+    # JSON log formatters can't write tuples as keys.
+    extra = caplog.records[0].__dict__["upload_stats"]
+    assert json.dumps(extra) == '{"vorgang/stored": 3}'
     assert uploader.upload_stats["vorgang", UploadOutcome.STORED] == 3
 
 
@@ -355,10 +372,13 @@ async def test_sitzungstag_is_converted_and_sent_as_one_upload(
 
     assert result is upload.return_value
     upload.assert_awaited_once()
-    models, endpoint = upload.await_args.args
-    assert endpoint == f"/api/v2/kalender/NW/{TERMIN:%Y-%m-%d}"
-    assert [type(model) for model in models] == [Sitzung] * 3
+    payload, path, endpoint = upload.await_args.args
+    assert path == f"/api/v2/kalender/NW/{TERMIN:%Y-%m-%d}"
+    assert endpoint == "kalender"
+    assert b"null" not in payload
+    models = TypeAdapter(list[Sitzung]).validate_json(payload)
     assert [model.nummer for model in models] == [7, 8, 8]
+    assert models[1] == strict
     assert uploader.validation_stats == {("kalender", ValidationOutcome.PASSED): 1}
 
 
@@ -436,13 +456,14 @@ async def test_vorgang_is_converted_counted_and_sent(
 ) -> None:
     uploader, upload = _uploader_without_upload(monkeypatch)
 
-    result = await uploader.upload_Vorgang(vorgang)
+    result = await uploader.upload_vorgang(vorgang)
 
     assert result is upload.return_value
     upload.assert_awaited_once()
-    model, endpoint = upload.await_args.args
-    assert type(model) is Vorgang
-    assert endpoint == "/api/v2/vorgang"
+    payload, path, endpoint = upload.await_args.args
+    assert (path, endpoint) == ("/api/v2/vorgang", "vorgang")
+    assert b"null" not in payload
+    assert Vorgang.model_validate_json(payload).titel == "Gesetz zur Testung"
     assert uploader.validation_stats == {("vorgang", ValidationOutcome.PASSED): 1}
 
 
@@ -464,8 +485,323 @@ async def test_invalid_vorgang_is_not_sent(
     uploader, upload = _uploader_without_upload(monkeypatch)
 
     with pytest.raises(error):
-        await uploader.upload_Vorgang(vorgang)
+        await uploader.upload_vorgang(vorgang)
 
     upload.assert_not_called()
     expected = {("vorgang", outcome): 1} if outcome else {}
     assert uploader.validation_stats == expected
+
+
+Answer = httpx.Response | Exception
+
+
+def _mock_uploads(
+    monkeypatch: pytest.MonkeyPatch, answers: list[Answer]
+) -> list[httpx.Request]:
+    """Answer the uploads one after another, without waiting between retries."""
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return _key_status()
+        requests.append(request)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    _mock_backend(monkeypatch, handler)
+    monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 0)
+    monkeypatch.setattr(uploader_module, "_MIN_RATE_LIMIT_PAUSE", 0)
+    return requests
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["zstd", "gzip", None])
+async def test_upload_sends_the_json(
+    monkeypatch: pytest.MonkeyPatch, encoding: str | None
+) -> None:
+    decompress: Callable[[bytes], bytes] = bytes
+    if encoding == "zstd":
+        zstd = pytest.importorskip("compression.zstd", reason="needs Python 3.14")
+        decompress = zstd.decompress
+    elif encoding == "gzip":  # as on Python before 3.14
+        monkeypatch.setattr(uploader_module, "zstd", None)
+        decompress = gzip.decompress
+    requests = _mock_uploads(monkeypatch, [httpx.Response(201)])
+    vorgang = to_api_model(_vorgang(PAST))
+    payload = vorgang.model_dump_json().encode()
+
+    async with _uploader("https://api.example.com") as uploader:
+        uploader.enable_compression = encoding is not None
+        result = await uploader.upload_vorgang(vorgang)
+
+    [request] = requests
+    assert request.method == "PUT"
+    assert str(request.url) == "https://api.example.com/api/v2/vorgang"
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.headers.get("Content-Encoding") == encoding
+    assert request.headers["X-API-Key"] == API_KEY
+    assert decompress(request.content) == payload
+    assert (result.endpoint, result.outcome) == ("vorgang", UploadOutcome.STORED)
+    assert (result.status_code, result.attempts) == (201, 1)
+    assert result.payload_bytes == len(payload)
+    assert result.sent_bytes == len(request.content)
+    assert result.compressed is (encoding is not None)
+
+
+@pytest.mark.asyncio
+async def test_temporary_failures_are_retried_and_counted_once(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    requests = _mock_uploads(
+        monkeypatch,
+        [httpx.Response(503), httpx.ReadTimeout("slow"), httpx.Response(304)],
+    )
+
+    async with _uploader("https://api.example.com") as uploader:
+        with caplog.at_level(logging.WARNING, logger=UPLOADER_LOGGER):
+            result = await uploader.upload_vorgang(_vorgang(PAST))
+
+    assert result.outcome is UploadOutcome.UNCHANGED
+    assert result.attempts == len(requests) == 3
+    assert len({request.content for request in requests}) == 1
+    assert uploader.upload_stats == {("vorgang", UploadOutcome.UNCHANGED): 1}
+    assert "unavailable (503), attempt 1 of 3" in caplog.messages[0]
+    assert "ReadTimeout" in caplog.messages[1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "error", "outcome", "attempts"),
+    [
+        (httpx.Response(400), UploadError, UploadOutcome.REJECTED, 1),
+        (httpx.Response(401), UploadAuthError, UploadOutcome.UNAUTHORIZED, 1),
+        (httpx.Response(409), UploadConflictError, UploadOutcome.CONFLICT, 1),
+        (httpx.Response(429), UploadError, UploadOutcome.RATE_LIMITED, 3),
+        (httpx.ConnectError("refused"), UploadError, UploadOutcome.UNAVAILABLE, 3),
+    ],
+)
+async def test_failed_upload_raises_with_the_result(
+    monkeypatch: pytest.MonkeyPatch,
+    answer: Answer,
+    error: type[UploadError],
+    outcome: UploadOutcome,
+    attempts: int,
+) -> None:
+    requests = _mock_uploads(monkeypatch, [answer] * attempts)
+    vorgang = to_api_model(_vorgang(PAST))
+
+    async with _uploader("https://api.example.com") as uploader:
+        with pytest.raises(error) as exc_info:
+            await uploader.upload_vorgang(vorgang)
+
+    assert type(exc_info.value) is error
+    assert exc_info.value.result.outcome is outcome
+    assert exc_info.value.result.attempts == len(requests) == attempts
+    assert exc_info.value.payload == vorgang.model_dump_json().encode()
+    assert uploader.upload_stats == {("vorgang", outcome): 1}
+
+
+@pytest.mark.asyncio
+async def test_uploads_run_in_parallel_up_to_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    running = 0
+    most = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal running, most
+        if request.method == "GET":
+            return _key_status()
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        return httpx.Response(201)
+
+    _mock_backend(monkeypatch, handler)
+    async with _uploader("https://api.example.com") as uploader:
+        await asyncio.gather(
+            *(uploader.upload_vorgang(_vorgang(PAST)) for _ in range(12))
+        )
+
+    assert most == uploader.max_concurrent_connections == 4
+    assert uploader.upload_stats == {("vorgang", UploadOutcome.STORED): 12}
+
+
+@pytest.mark.asyncio
+async def test_upload_needs_an_open_uploader() -> None:
+    uploader = _uploader("https://api.example.com")
+    with pytest.raises(RuntimeError, match="not open"):
+        await uploader.upload_vorgang(_vorgang(PAST))
+
+
+@pytest.mark.asyncio
+async def test_retry_stops_if_the_uploader_was_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests = _mock_uploads(monkeypatch, [httpx.Response(503)])
+    uploader = await _uploader("https://api.example.com").open()
+
+    async def close_instead_of_waiting(_: float) -> None:
+        await uploader.close()
+
+    monkeypatch.setattr(uploader_module.asyncio, "sleep", close_instead_of_waiting)
+    with pytest.raises(RuntimeError, match="not open"):
+        await uploader.upload_vorgang(_vorgang(PAST))
+    assert len(requests) == 1
+
+
+def test_retry_delay_grows_up_to_a_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uploader_module.random, "uniform", lambda _, high: high)
+
+    delays = [uploader_module._retry_delay(attempt) for attempt in (1, 2, 3, 10)]
+
+    assert delays == [2, 4, 8, 60]
+
+
+class _FakeClock:
+    """Replaces waiting: sleeping only moves the time forward."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.now = 1000.0
+        self._sleep = asyncio.sleep
+        monkeypatch.setattr(uploader_module.asyncio, "sleep", self.sleep)
+        # Only in the uploader: the event loop needs the real time.
+        clock = SimpleNamespace(monotonic=lambda: self.now)
+        monkeypatch.setattr(uploader_module, "time", clock)
+
+    async def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        await self._sleep(0)
+
+
+class _Backend:
+    """A backend that is down for some time."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.clock = _FakeClock(monkeypatch)
+        self.down_until = 0.0
+        self.key_rejected = False
+        self.checks = 0
+        self.uploads = 0
+        _mock_backend(monkeypatch, self.answer)
+        monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 0)
+
+    def fail_for(self, seconds: float) -> None:
+        self.down_until = self.clock.now + seconds
+
+    def answer(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            self.checks += 1
+        else:
+            self.uploads += 1
+        if self.clock.now < self.down_until:
+            raise httpx.ConnectError("refused", request=request)
+        if self.key_rejected:
+            return httpx.Response(401)
+        return _key_status() if request.method == "GET" else httpx.Response(201)
+
+
+@pytest.mark.asyncio
+async def test_uploads_wait_together_for_the_backend(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    backend = _Backend(monkeypatch)
+
+    async with _uploader("https://api.example.com") as uploader:
+        backend.fail_for(100)
+        backend.checks = 0
+        with caplog.at_level(logging.INFO, logger=UPLOADER_LOGGER):
+            results = await asyncio.gather(
+                *(uploader.upload_vorgang(_vorgang(PAST)) for _ in range(4))
+            )
+
+    assert [result.attempts for result in results] == [2] * 4
+    assert backend.uploads == 8
+    # After 1, 3, 7, 15, 31, 61, 91 and 121 s, by one upload for all four.
+    assert backend.checks == 9
+    assert "Backend answers again after 121 s" in caplog.messages
+
+
+@pytest.mark.asyncio
+async def test_a_long_outage_is_waited_for_only_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = _Backend(monkeypatch)
+
+    async with _uploader("https://api.example.com") as uploader:
+        backend.fail_for(1000)
+        start = backend.clock.now
+        for _ in range(3):
+            with pytest.raises(UploadError) as exc_info:
+                await uploader.upload_vorgang(_vorgang(PAST))
+            assert exc_info.value.result.outcome is UploadOutcome.UNAVAILABLE
+            assert exc_info.value.result.attempts == 1
+        assert backend.clock.now - start == 300
+
+        # Once it is back, the next outage gets its own waiting time.
+        backend.clock.now += 1000
+        await uploader.upload_vorgang(_vorgang(PAST))
+        backend.fail_for(200)
+        result = await uploader.upload_vorgang(_vorgang(PAST))
+        assert result.attempts == 2
+
+
+@pytest.mark.asyncio
+async def test_key_rejected_after_an_outage_is_an_auth_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = _Backend(monkeypatch)
+
+    async with _uploader("https://api.example.com") as uploader:
+        backend.fail_for(10)
+        backend.key_rejected = True
+        with pytest.raises(UploadAuthError) as exc_info:
+            await uploader.upload_vorgang(_vorgang(PAST))
+
+    assert exc_info.value.result.attempts == 2
+
+
+@pytest.mark.asyncio
+async def test_a_429_pauses_all_uploads(monkeypatch: pytest.MonkeyPatch) -> None:
+    pause = 0.2
+    times: list[float] = []
+    loop = asyncio.get_running_loop()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return _key_status()
+        times.append(loop.time())
+        first = len(times) == 1
+        await asyncio.sleep(0.02)
+        return httpx.Response(429 if first else 201, headers={"Retry-After": "0"})
+
+    _mock_backend(monkeypatch, handler)
+    monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 0)
+    monkeypatch.setattr(uploader_module, "_MIN_RATE_LIMIT_PAUSE", pause)
+    async with _uploader("https://api.example.com") as uploader:
+        # Compressing in threads would spread the first requests.
+        uploader.enable_compression = False
+        results = await asyncio.gather(
+            *(uploader.upload_vorgang(_vorgang(PAST)) for _ in range(8))
+        )
+
+    assert sorted(result.attempts for result in results) == [1] * 7 + [2]
+    # Four were already running, the other four and the retry had to wait.
+    assert len(times) == 9
+    assert times[3] - times[0] < pause
+    assert times[4] - times[0] >= pause
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "expected"),
+    [(None, 5), ("0", 5), ("20", 20), ("9999", 60), ("soon", 5)],
+)
+def test_rate_limit_pause(
+    monkeypatch: pytest.MonkeyPatch, retry_after: str | None, expected: float
+) -> None:
+    monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 4)
+
+    assert uploader_module._rate_limit_pause(2, retry_after) == expected
