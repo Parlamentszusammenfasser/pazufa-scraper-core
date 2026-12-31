@@ -780,6 +780,7 @@ async def test_uploads_run_in_parallel_up_to_the_limit(
 
     _mock_backend(monkeypatch, handler)
     async with _uploader("https://api.example.com") as uploader:
+        uploader.enable_compression = False  # so that all uploads start together
         await asyncio.gather(
             *(uploader.upload_vorgang(_vorgang(PAST)) for _ in range(12))
         )
@@ -869,6 +870,9 @@ async def test_uploads_wait_together_for_the_backend(
     backend = _Backend(monkeypatch)
 
     async with _uploader("https://api.example.com") as uploader:
+        # Compressing in threads takes real time. On a slow machine, the outage on the
+        # fake clock would be over before all uploads have been sent once.
+        uploader.enable_compression = False
         backend.fail_for(100)
         backend.checks = 0
         with caplog.at_level(logging.INFO, logger=UPLOADER_LOGGER):
