@@ -17,7 +17,8 @@ _MAX_BODY_IN_MESSAGE = 500
 class UploadError(RuntimeError):
     """The backend did not store the object.
 
-    Problems found before sending raise `UploadValidationError` instead.
+    Problems found before sending raise `UploadValidationError` instead. If the last
+    attempt got no response, ``__cause__`` is the httpx exception.
 
     Attributes:
         result: What happened, in the same form as for a successful upload.

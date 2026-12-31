@@ -144,6 +144,14 @@ def _format_stats(stats: Counter[tuple[str, Any]]) -> dict[str, int]:
     return {f"{endpoint}/{outcome}": n for (endpoint, outcome), n in stats.items()}
 
 
+def _log_fields(**fields: str | float | None) -> dict[str, str | float]:
+    """Build the ``extra`` of a log record, without the fields that are unknown.
+
+    Only simple values, so that JSON formatters and OTLP exporters can write them.
+    """
+    return {name: value for name, value in fields.items() if value is not None}
+
+
 def _to_vorgang(vorgang: Vorgang | WorkingVorgang | ClientVorgang) -> Vorgang:
     """Convert a Vorgang of any kind to the api_model that is uploaded."""
     if isinstance(vorgang, Vorgang):

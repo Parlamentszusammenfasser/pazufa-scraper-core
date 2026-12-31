@@ -55,8 +55,13 @@ class UploadResult:
         endpoint: Short name of the endpoint, e.g. ``vorgang``.
         outcome: How the last attempt ended.
         status_code: HTTP status of the last attempt, ``None`` without a response.
+        error_type: Why the last attempt got no response, as the name of the httpx
+            exception, e.g. ``ConnectTimeout``. ``None`` with a response.
         attempts: Number of requests sent, at least 1.
-        duration_seconds: Time from the first attempt to the end, with waiting.
+        duration_seconds: Time from the first attempt to the end, with waiting for
+            a free connection, the rate limit, an outage and between retries.
+        request_seconds: The part of it spent on the requests, over all attempts.
+            Use this one to measure how fast the backend is.
         payload_bytes: Size of the JSON.
         sent_bytes: Size of the request body, smaller if it was compressed.
         compressed: Whether the upload was compressed or not.
@@ -65,8 +70,10 @@ class UploadResult:
     endpoint: str
     outcome: UploadOutcome
     status_code: int | None
+    error_type: str | None
     attempts: int
     duration_seconds: float
+    request_seconds: float
     payload_bytes: int
     sent_bytes: int
     compressed: bool

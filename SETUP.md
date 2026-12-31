@@ -130,6 +130,11 @@ below, which the scraper pushes wherever it likes.
   extractions. `cost_usd` is the cost the provider reports (OpenRouter does). It stays `None` until a provider reports a
   cost, so "not reported" can't be mistaken for "free". Calls that fail without a response (timeouts, connection errors)
   count neither tokens nor cost.
+- **Uploads:** every upload yields an `UploadResult`, a failed one in `UploadError.result`. `request_seconds` is the time
+  spent on requests, `duration_seconds` also includes waiting (rate limit, outage, retries), so measure the backend with
+  the first. `error_type` names the httpx exception if there was no response. `Uploader.upload_stats` and
+  `validation_stats` only ever grow, `backend_status` and `api_key_expires_at` are current values. The retry logs name the
+  object in `extra` (`endpoint` with `api_id`, or with `parlament` and `datum`).
 - **Normalization:** the resolution objects carry `score`, `matched` and `changed`, so a scraper can count outcomes
   itself.
 
@@ -155,6 +160,40 @@ litellm.callbacks.append(
     OpenTelemetry(config=OpenTelemetryConfig(capture_message_content="NO_CONTENT"))
 )
 ```
+
+The httpx instrumentation covers the `Uploader` too: each attempt and each check of the backend becomes a child span of the
+span in which the scraper starts the upload. To record the result of an upload as a metric:
+
+```python
+from opentelemetry import metrics
+
+from pazufa_corelib.uploader import UploadError, UploadResult
+
+# With explicit buckets: the default ones are made for milliseconds.
+UPLOAD_SECONDS = metrics.get_meter("my_scraper").create_histogram(
+    "scraper.api.upload.duration",
+    unit="s",
+    explicit_bucket_boundaries_advisory=[0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
+)
+
+
+def record(result: UploadResult) -> None:
+    attributes = {"endpoint": result.endpoint, "outcome": result.outcome.value}
+    if result.error_type is not None:
+        attributes["error.type"] = result.error_type
+    UPLOAD_SECONDS.record(result.request_seconds, attributes)
+
+
+async def upload(uploader, vorgang):
+    try:
+        result = await uploader.upload_vorgang(vorgang)
+    except UploadError as error:
+        record(error.result)
+        raise
+    record(result)
+```
+
+Don't use `api_id` as a metric attribute, each value creates a new time series. It belongs on spans and in logs.
 
 For this to keep working, the API client stays open to instrumentation (`httpx_args`, `set_async_httpx_client`,
 `with_headers`) and LLM calls keep going through litellm.

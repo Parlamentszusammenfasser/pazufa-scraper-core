@@ -8,6 +8,7 @@ import time
 from collections import Counter
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Self
 from uuid import UUID
@@ -28,6 +29,7 @@ from ._helpers import (
     _check_url,
     _compress,
     _format_stats,
+    _log_fields,
     _rate_limit_pause,
     _retry_delay,
     _to_secret,
@@ -48,6 +50,21 @@ _MAX_CHECK_INTERVAL = 30.0
 _SITZUNGEN = TypeAdapter(list[Sitzung])
 
 KEY_EXPIRY_WARNING = timedelta(days=21)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Attempt:
+    """One request of an upload, and how it ended."""
+
+    outcome: UploadOutcome
+    seconds: float
+    status_code: int | None = None
+    body: str = ""
+    error: httpx.RequestError | None = None
+
+    @property
+    def error_type(self) -> str | None:
+        return None if self.error is None else type(self.error).__name__
 
 
 class Uploader:
@@ -74,7 +91,9 @@ class Uploader:
             is available again.
 
     Attributes:
-        backend_status: Result of the latest `check_backend_status`.
+        backend_status: Latest known state of the backend. Set by
+            `check_backend_status` and by the answers to uploads. Only a check sets
+            ``UNAVAILABLE``: a failed upload can also be due to its object.
         validation_stats: Number of checked objects by endpoint (``vorgang`` or
             ``kalender``) and `ValidationOutcome`. Never reset.
         upload_stats: Number of uploads by endpoint and `UploadOutcome`. Retries
@@ -128,6 +147,16 @@ class Uploader:
         # attributes for metrics
         self.validation_stats: Counter[tuple[str, ValidationOutcome]] = Counter()
         self.upload_stats: Counter[tuple[str, UploadOutcome]] = Counter()
+
+    @property
+    def api_key_expires_at(self) -> datetime | None:
+        """When the API key stops working, as of the latest successful check.
+
+        ``None`` until the backend has told it, usually in `open`.
+        """
+        if self._api_key_status is None:
+            return None
+        return self._api_key_status.expires_at
 
     def _record_key_status(self, status: ApiKeyStatus) -> None:
 
@@ -290,7 +319,11 @@ class Uploader:
             now = time.monotonic()
             if self.backend_status is not BackendStatus.UNAVAILABLE:
                 if started is not None:
-                    LOGGER.info("Backend answers again after %.0f s", now - started)
+                    LOGGER.info(
+                        "Backend answers again after %.0f s",
+                        now - started,
+                        extra=_log_fields(outage_seconds=now - started),
+                    )
                 return
             if self._outage_started is None:
                 self._outage_started = now
@@ -300,10 +333,14 @@ class Uploader:
             await asyncio.sleep(min(interval, remaining))
             interval = min(interval * 2, _MAX_CHECK_INTERVAL)
 
-    def _pause_uploads(self, seconds: float) -> None:
+    def _pause_uploads(self, seconds: float, log_fields: dict[str, str]) -> None:
         """Let all uploads wait before their next request."""
         self._paused_until = max(self._paused_until, time.monotonic() + seconds)
-        LOGGER.warning("Rate limit reached, all uploads pause for %.1f s", seconds)
+        LOGGER.warning(
+            "Rate limit reached, all uploads pause for %.1f s",
+            seconds,
+            extra=_log_fields(**log_fields, pause_seconds=seconds),
+        )
 
     async def _wait_for_pause(self) -> None:
         # A loop, because another 429 can extend the pause in the meantime.
@@ -311,34 +348,67 @@ class Uploader:
             await asyncio.sleep(remaining)
 
     async def _send_once(
-        self, path: str, body: bytes, headers: dict[str, str], attempt: int
-    ) -> tuple[UploadOutcome, int | None, str]:
+        self,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        attempt: int,
+        log_fields: dict[str, str],
+    ) -> _Attempt:
         """Send one request and classify the answer."""
         async with self._semaphore:
             # Holding the slot is fine here, the pause applies to all uploads.
             await self._wait_for_pause()
             if self._client is None:  # closed while waiting
                 raise RuntimeError("Uploader is not open.")
+            start = time.monotonic()
             try:
                 response = await self._client.put(path, content=body, headers=headers)
             except httpx.RequestError as exc:
-                LOGGER.warning("Upload got no response: %s", type(exc).__name__)
-                return UploadOutcome.UNAVAILABLE, None, ""
+                result = _Attempt(
+                    outcome=UploadOutcome.UNAVAILABLE,
+                    seconds=time.monotonic() - start,
+                    error=exc,
+                )
+                LOGGER.warning(
+                    "Upload got no response: %s",
+                    result.error_type,
+                    extra=_log_fields(
+                        **log_fields, attempt=attempt, error_type=result.error_type
+                    ),
+                )
+                return result
+            seconds = time.monotonic() - start
             outcome = classify_response(response.status_code, response.text)
-            if outcome is not UploadOutcome.UNAVAILABLE:
-                self._outage_started = None  # the next outage is a new one
+            if outcome is UploadOutcome.UNAUTHORIZED:
+                self._set_status(BackendStatus.UNAUTHORIZED)
+            elif outcome is not UploadOutcome.UNAVAILABLE:
+                self._set_status(BackendStatus.AVAILABLE)
             if outcome is UploadOutcome.RATE_LIMITED:
                 retry_after = response.headers.get("Retry-After")
-                self._pause_uploads(_rate_limit_pause(attempt, retry_after))
-        return outcome, response.status_code, response.text
+                self._pause_uploads(_rate_limit_pause(attempt, retry_after), log_fields)
+        return _Attempt(
+            outcome=outcome,
+            seconds=seconds,
+            status_code=response.status_code,
+            body=response.text,
+        )
 
-    async def _upload(self, payload: bytes, path: str, endpoint: str) -> UploadResult:
+    async def _upload(
+        self,
+        payload: bytes,
+        path: str,
+        endpoint: str,
+        *,
+        object_fields: dict[str, str],
+    ) -> UploadResult:
         """Send the JSON, with retries, and count the upload once.
 
         Args:
             payload: The JSON, uncompressed.
             path: Path of the endpoint, with all placeholders filled in.
             endpoint: Short name of the endpoint for the result and the stats.
+            object_fields: What identifies the object in the logs, e.g. its api id.
 
         Returns:
             What happened, for a successful upload.
@@ -358,21 +428,31 @@ class Uploader:
                 _compress, payload, self._compression_strength
             )
 
+        log_fields = {"endpoint": endpoint, **object_fields}
         start = time.monotonic()
+        request_seconds = 0.0
         attempt = 1
         while True:
-            outcome, status_code, text = await self._send_once(
-                path, body, headers, attempt
-            )
+            last = await self._send_once(path, body, headers, attempt, log_fields)
+            outcome = last.outcome
+            request_seconds += last.seconds
             if not outcome.retryable or attempt >= self._max_upload_attempts:
                 break
             LOGGER.warning(
                 "Upload to %s failed: %s (%s), attempt %s of %s",
                 endpoint,
                 outcome,
-                status_code or "no response",
+                last.status_code or "no response",
                 attempt,
                 self._max_upload_attempts,
+                extra=_log_fields(
+                    **log_fields,
+                    outcome=outcome.value,
+                    status_code=last.status_code,
+                    error_type=last.error_type,
+                    attempt=attempt,
+                    max_attempts=self._max_upload_attempts,
+                ),
             )
             # After a 429, `_send_once` waits for the shared pause.
             if outcome is UploadOutcome.UNAVAILABLE:
@@ -385,16 +465,19 @@ class Uploader:
         result = UploadResult(
             endpoint=endpoint,
             outcome=outcome,
-            status_code=status_code,
+            status_code=last.status_code,
+            error_type=last.error_type,
             attempts=attempt,
             duration_seconds=time.monotonic() - start,
+            request_seconds=request_seconds,
             payload_bytes=len(payload),
             sent_bytes=len(body),
             compressed=compressed,
         )
         self.upload_stats[endpoint, outcome] += 1
         if not outcome.success:
-            raise error_from_result(result, payload=payload, response_body=text)
+            error = error_from_result(result, payload=payload, response_body=last.body)
+            raise error from last.error
         return result
 
     async def upload_vorgang(
@@ -424,7 +507,12 @@ class Uploader:
             validate_for_upload(obj)
 
         payload = obj.model_dump_json().encode()
-        return await self._upload(payload, _API_VORGANG, "vorgang")
+        return await self._upload(
+            payload,
+            _API_VORGANG,
+            "vorgang",
+            object_fields={"api_id": str(obj.api_id)},
+        )
 
     async def upload_sitzungstag(
         self,
@@ -460,7 +548,12 @@ class Uploader:
         # Unlike the models, a TypeAdapter does not leave out None by default.
         payload = _SITZUNGEN.dump_json(models, exclude_none=True)
         path = _API_KALENDER.format(parlament=parlament, datum=datum.isoformat())
-        return await self._upload(payload, path, "kalender")
+        return await self._upload(
+            payload,
+            path,
+            "kalender",
+            object_fields={"parlament": str(parlament), "datum": datum.isoformat()},
+        )
 
     @contextmanager
     def _count_validation(self, endpoint: str) -> Generator[None]:
