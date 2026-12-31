@@ -45,9 +45,10 @@ from pazufa_corelib.uploader import (
     UploadOutcome,
     ValidationOutcome,
 )
+from pazufa_corelib.uploader import _helpers as helpers_module
 from pazufa_corelib.uploader import uploader as uploader_module
 
-UPLOADER_LOGGER = "pazufa_corelib.uploader.uploader"
+UPLOADER_LOGGER = "pazufa_corelib.uploader"
 API_KEY = "test-key"  # pragma: allowlist secret
 
 
@@ -492,6 +493,12 @@ async def test_invalid_vorgang_is_not_sent(
     assert uploader.validation_stats == expected
 
 
+def _no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace the delay in both modules that look it up."""
+    for module in (uploader_module, helpers_module):
+        monkeypatch.setattr(module, "_retry_delay", lambda _: 0)
+
+
 Answer = httpx.Response | Exception
 
 
@@ -511,8 +518,8 @@ def _mock_uploads(
         return answer
 
     _mock_backend(monkeypatch, handler)
-    monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 0)
-    monkeypatch.setattr(uploader_module, "_MIN_RATE_LIMIT_PAUSE", 0)
+    _no_retry_delay(monkeypatch)
+    monkeypatch.setattr(helpers_module, "_MIN_RATE_LIMIT_PAUSE", 0)
     return requests
 
 
@@ -526,7 +533,7 @@ async def test_upload_sends_the_json(
         zstd = pytest.importorskip("compression.zstd", reason="needs Python 3.14")
         decompress = zstd.decompress
     elif encoding == "gzip":  # as on Python before 3.14
-        monkeypatch.setattr(uploader_module, "zstd", None)
+        monkeypatch.setattr(helpers_module, "zstd", None)
         decompress = gzip.decompress
     requests = _mock_uploads(monkeypatch, [httpx.Response(201)])
     vorgang = to_api_model(_vorgang(PAST))
@@ -654,9 +661,9 @@ async def test_retry_stops_if_the_uploader_was_closed(
 
 
 def test_retry_delay_grows_up_to_a_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(uploader_module.random, "uniform", lambda _, high: high)
+    monkeypatch.setattr(helpers_module.random, "uniform", lambda _, high: high)
 
-    delays = [uploader_module._retry_delay(attempt) for attempt in (1, 2, 3, 10)]
+    delays = [helpers_module._retry_delay(attempt) for attempt in (1, 2, 3, 10)]
 
     assert delays == [2, 4, 8, 60]
 
@@ -687,7 +694,7 @@ class _Backend:
         self.checks = 0
         self.uploads = 0
         _mock_backend(monkeypatch, self.answer)
-        monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 0)
+        _no_retry_delay(monkeypatch)
 
     def fail_for(self, seconds: float) -> None:
         self.down_until = self.clock.now + seconds
@@ -857,8 +864,8 @@ async def test_a_429_pauses_all_uploads(monkeypatch: pytest.MonkeyPatch) -> None
         return httpx.Response(429 if first else 201, headers={"Retry-After": "0"})
 
     _mock_backend(monkeypatch, handler)
-    monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 0)
-    monkeypatch.setattr(uploader_module, "_MIN_RATE_LIMIT_PAUSE", pause)
+    _no_retry_delay(monkeypatch)
+    monkeypatch.setattr(helpers_module, "_MIN_RATE_LIMIT_PAUSE", pause)
     async with _uploader("https://api.example.com") as uploader:
         # Compressing in threads would spread the first requests.
         uploader.enable_compression = False
@@ -880,6 +887,6 @@ async def test_a_429_pauses_all_uploads(monkeypatch: pytest.MonkeyPatch) -> None
 def test_rate_limit_pause(
     monkeypatch: pytest.MonkeyPatch, retry_after: str | None, expected: float
 ) -> None:
-    monkeypatch.setattr(uploader_module, "_retry_delay", lambda _: 4)
+    monkeypatch.setattr(helpers_module, "_retry_delay", lambda _: 4)
 
-    assert uploader_module._rate_limit_pause(2, retry_after) == expected
+    assert helpers_module._rate_limit_pause(2, retry_after) == expected
