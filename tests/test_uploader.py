@@ -750,6 +750,84 @@ async def test_a_long_outage_is_waited_for_only_once(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reopen", [True, False])
+async def test_a_successful_check_ends_the_outage(
+    monkeypatch: pytest.MonkeyPatch, reopen: bool
+) -> None:
+    backend = _Backend(monkeypatch)
+    uploader = await _uploader("https://api.example.com").open()
+    backend.fail_for(1000)
+    with pytest.raises(UploadError):
+        await uploader.upload_vorgang(_vorgang(PAST))
+
+    backend.clock.now += 1000
+    if reopen:
+        await uploader.close()
+        await uploader.open()
+    else:
+        assert await uploader.check_backend_status()
+
+    # A new outage, so it is waited for.
+    backend.fail_for(10)
+    result = await uploader.upload_vorgang(_vorgang(PAST))
+    assert result.attempts == 2
+    await uploader.close()
+
+
+def test_can_be_reopened_in_another_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.01)
+        return _key_status() if request.method == "GET" else httpx.Response(201)
+
+    _mock_backend(monkeypatch, handler)
+    uploader = _uploader("https://api.example.com")
+    uploader.enable_compression = False  # so that all uploads start together
+
+    async def upload_more_than_there_are_slots() -> None:
+        async with uploader:
+            await asyncio.gather(
+                *(uploader.upload_vorgang(_vorgang(PAST)) for _ in range(8))
+            )
+
+    asyncio.run(upload_more_than_there_are_slots())
+    asyncio.run(upload_more_than_there_are_slots())
+
+    assert uploader.upload_stats == {("vorgang", UploadOutcome.STORED): 16}
+
+
+@pytest.mark.asyncio
+async def test_http_never_uses_a_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The proxy would receive the API key unencrypted."""
+    received: dict[str, list[bytes]] = {"backend": [], "proxy": []}
+
+    async def serve(name: str) -> asyncio.Server:
+        async def answer(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            received[name].append(await reader.readuntil(b"\r\n\r\n"))
+            body = _key_status().content
+            head = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n"
+            writer.write(f"{head}Connection: close\r\n\r\n".encode() + body)
+            await writer.drain()
+            writer.close()
+
+        return await asyncio.start_server(answer, "127.0.0.1", 0)
+
+    async with await serve("backend") as backend, await serve("proxy") as proxy:
+        for name in ("no_proxy", "NO_PROXY", "HTTP_PROXY"):
+            monkeypatch.delenv(name, raising=False)
+        proxy_port = proxy.sockets[0].getsockname()[1]
+        monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{proxy_port}")
+
+        backend_port = backend.sockets[0].getsockname()[1]
+        async with _uploader(f"http://127.0.0.1:{backend_port}"):
+            pass
+
+    assert received["proxy"] == []
+    assert len(received["backend"]) == 1
+
+
+@pytest.mark.asyncio
 async def test_key_rejected_after_an_outage_is_an_auth_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

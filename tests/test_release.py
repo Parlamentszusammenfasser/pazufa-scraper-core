@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -76,6 +77,9 @@ def release_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A git repo with a locked project without dependencies, so uv stays offline."""
     if shutil.which("uv") is None or shutil.which("git") is None:
         pytest.skip("needs uv and git")
+    # Not the developer's settings: signed commits would wait for an approval.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("UV_OFFLINE", "1")
     monkeypatch.setenv("UV_PYTHON", sys.executable)
     (tmp_path / "pyproject.toml").write_text(

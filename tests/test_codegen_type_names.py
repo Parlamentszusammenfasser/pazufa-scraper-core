@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from tools.codegen_type_names import CodeFormatter
+import pytest
 
 
 def test_type_names_match_api_model() -> None:
+    # The weekly CI run installs only what the package itself needs.
+    pytest.importorskip("datamodel_code_generator")
+    from tools.codegen_type_names import CodeFormatter
+
     code = (
         "from pydantic import AnyUrl, Field\n"
         "from pazufa_corelib._api_model_hardening import AwareDatetime, PaZuFaBaseModel\n"

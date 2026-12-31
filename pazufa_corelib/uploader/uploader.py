@@ -218,7 +218,8 @@ class Uploader:
         scraper_id: Id of the scraper, sent with every upload.
         allow_unsafe_http: Allow http for hosts other than the local machine. The
             API key is then sent unencrypted, so only use it in a private network,
-            e.g. between Docker containers.
+            e.g. between Docker containers. Proxies from environment variables such
+            as ``HTTP_PROXY`` are only used for https.
         enable_compression: Compress the JSON, with zstd from Python 3.14 on and
             with gzip before. Turn it off to read the requests while debugging.
         timeout_seconds: Longest wait for connecting, and for each piece of data
@@ -268,12 +269,13 @@ class Uploader:
         self._compression_strength: int = 6
         self._max_upload_attempts: int = max_upload_attempts
         self._max_outage_seconds: int = max_outage_seconds
-        self._semaphore = asyncio.Semaphore(max_concurrent_connections)
+        # Created in `open`: both belong to the event loop they are first used in.
+        self._semaphore: asyncio.Semaphore
+        self._outage_lock: asyncio.Lock
 
         # shared by all uploads, times are those of time.monotonic()
         self._paused_until: float = 0.0
         self._outage_started: float | None = None
-        self._outage_lock = asyncio.Lock()
         self._finished_waits: int = 0
 
         # public attributes
@@ -336,21 +338,26 @@ class Uploader:
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
             if code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
-                self.backend_status = BackendStatus.UNAUTHORIZED
+                self._set_status(BackendStatus.UNAUTHORIZED)
                 return False
             if code == httpx.codes.TOO_MANY_REQUESTS:  # it answers, it is only busy
-                self.backend_status = BackendStatus.AVAILABLE
+                self._set_status(BackendStatus.AVAILABLE)
                 return True
             reason = f"status {code}"
         except (httpx.RequestError, ValidationError) as exc:
             reason = type(exc).__name__
         else:
             self._record_key_status(status)
-            self.backend_status = BackendStatus.AVAILABLE
+            self._set_status(BackendStatus.AVAILABLE)
             return True
         LOGGER.warning("Backend not available: %s", reason, extra={"reason": reason})
-        self.backend_status = BackendStatus.UNAVAILABLE
+        self._set_status(BackendStatus.UNAVAILABLE)
         return False
+
+    def _set_status(self, status: BackendStatus) -> None:
+        self.backend_status = status
+        if status is not BackendStatus.UNAVAILABLE:
+            self._outage_started = None  # the next outage is a new one
 
     # Lifetime functions
     async def open(self) -> Self:
@@ -366,6 +373,8 @@ class Uploader:
         """
         if self._client is not None:
             raise RuntimeError("Uploader is already open")
+        self._semaphore = asyncio.Semaphore(self.max_concurrent_connections)
+        self._outage_lock = asyncio.Lock()
         self._client = httpx.AsyncClient(
             base_url=str(self._api_url),
             auth=_ApiKeyAuth(self._api_key),
@@ -374,6 +383,8 @@ class Uploader:
             },
             timeout=httpx.Timeout(self.timeout_seconds),
             limits=httpx.Limits(max_connections=self.max_concurrent_connections),
+            # A proxy from HTTP_PROXY would receive the API key unencrypted.
+            trust_env=self._api_url.scheme == "https",
         )
         try:
             if not await self.check_backend_status():
@@ -433,15 +444,12 @@ class Uploader:
         """Check the backend until it answers or the outage lasts too long."""
         interval = 1.0
         while True:
+            started = self._outage_started  # a successful check resets it
             await self.check_backend_status()
             now = time.monotonic()
             if self.backend_status is not BackendStatus.UNAVAILABLE:
-                if self._outage_started is not None:
-                    LOGGER.info(
-                        "Backend answers again after %.0f s",
-                        now - self._outage_started,
-                    )
-                self._outage_started = None
+                if started is not None:
+                    LOGGER.info("Backend answers again after %.0f s", now - started)
                 return
             if self._outage_started is None:
                 self._outage_started = now
