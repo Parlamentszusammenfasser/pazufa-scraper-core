@@ -10,7 +10,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`api_model.FTMDokumentPages`** (spec 0.2.11), the FTM form of a document that the new `GET /api/v2/dokument` returns for `format=ftm`, and its counterpart `WorkingFTMDokumentPages`. Unlike other models, both accept empty strings and do not strip whitespace; a blank optional field, which in `WorkingFTMDokumentPages` is every text field, still becomes `None`.
 - **New client endpoints `dokumente_get`, `ping` and `status`** (spec 0.2.11). `dokumente_get` lists documents; pass `format_=DokumentFormat.FTM` for the FTM form. FTM is not availabile yet in the backend. `ping` and `status` only have `sync_detailed` and `asyncio_detailed`; `status` leaves `.parsed` empty, so read the versions from `.content`.
 - **`order` parameter** on `autoren_get`, `gremien_get`, `enum_get`, `kal_get` and `kal_date_get`, plus `page` and `per_page` on `kal_date_get`.
-- **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).
 
 ### Changed
 - **BREAKING: three root models are now type aliases, and two have new names.** `HashWrapper` is `DokumentHashes`, `ZusammenfassungWrapper` is `Zusammenfassung`, `DokumentOrApiId` keeps its name. The same goes for their `Working…` counterparts in `api_model_working`. The JSON the models read and write stays the same. To migrate:
@@ -26,6 +25,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Whitespace around a bare `Dokument.hash` digest is stripped**, as in every other string field. It used to be rejected.
 - **BREAKING: `s_get`, `kal_get` and `kal_date_get` return a list**, e.g. `list[SGetResponse200Item]` instead of `SGetResponse200`. The items have the fields of the client's `Sitzung` but are not instances of it, so `isinstance(x, Sitzung)` is `False`. To get an `api_model.Sitzung`, use `Sitzung.model_validate(item.to_dict())`.
 - **The same three endpoints no longer know status 416.** With `raise_on_unexpected_status=True` it now raises `UnexpectedStatus`; otherwise the result is still `None`.
+- **Release candidates are published on PyPI,** e.g. to try out 1.0 early. They get no Codeberg release and no announcement. Nothing changes for scrapers: pip, uv and Poetry skip them unless you pin one, e.g. `pazufa_corelib==1.0.0rc1`.
+- **TestPyPI is only used for trial runs of the release pipeline** (`RELEASE_TARGET=testpypi`), without a commit or tag.
+
+### Removed
+- **BREAKING: `api_model.Station.schlagworte`.** Use `Vorgang.schlagworte`. Careful: like any unknown field, `schlagworte` in the data of a Station is ignored without an error, so move the values before you upgrade.
+- **BREAKING: `Vorgangstyp.bw_einsatz`.** Use `bu_antrag_bweinsatz`. The backend no longer accepts the old value and has migrated its data. `validate_for_upload` no longer checks for it, because the model already rejects it.
+- **BREAKING: the old names `Scope`, `TouchedByItem` and `Lobbyregeintrag`,** deprecated since 0.2.0. Use `ApiKeyScope`, `TouchedByEntry` and `Lobbyregistereintrag`.
+- **BREAKING: `order`, `page` and `per_page` of `vorgang_bulk_delete`.** They never limited the deletion, but bypassed the protection against empty filters. Passing them now raises a `TypeError`.
+
+### Fixed
+- **`s_get`, `kal_get` and `kal_date_get` parse non-empty responses again.** They raised `ValueError` since spec 0.2.5 ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
+
+## [0.4.0] - 01.01.2027
+
+### Changed
+- **Release candidates must be on `main` too,** and a failed release is reported in Mattermost.
+- **Each release gets an entry on Codeberg,** with its section of this changelog, and is announced in Mattermost.
+
+## [0.3.8] - 01.01.2027
+
+### Added
+- **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).
+
+### Changed
 - **`make check`** checking is now more robust in that all checks are run even if one of them fails. Also instead of the raw output of the checks a summary is provided in the end.
 - **The connector logs the original provider error as a warning,** no longer only at debug level (#171).
 - **`max_retries` is the total number of retries for OpenAI models too.** The OpenAI client used to retry twice more on its own for each attempt.
@@ -37,14 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The release job also updates the version in `uv.lock`,** and only its push step gets the deploy key.
 - **Type checking uses ty instead of mypy.** Nothing changes for scrapers: the package still ships its type hints for any type checker. `make typecheck` now also checks `tests/` and `tools/`, as CI does. Suppress a finding with `# ty: ignore[rule-name]`; ruff reports missing type annotations.
 
-### Removed
-- **BREAKING: `api_model.Station.schlagworte`.** Use `Vorgang.schlagworte`. Careful: like any unknown field, `schlagworte` in the data of a Station is ignored without an error, so move the values before you upgrade.
-- **BREAKING: `Vorgangstyp.bw_einsatz`.** Use `bu_antrag_bweinsatz`. The backend no longer accepts the old value and has migrated its data. `validate_for_upload` no longer checks for it, because the model already rejects it.
-- **BREAKING: the old names `Scope`, `TouchedByItem` and `Lobbyregeintrag`,** deprecated since 0.2.0. Use `ApiKeyScope`, `TouchedByEntry` and `Lobbyregistereintrag`.
-- **BREAKING: `order`, `page` and `per_page` of `vorgang_bulk_delete`.** They never limited the deletion, but bypassed the protection against empty filters. Passing them now raises a `TypeError`.
-
 ### Fixed
-- **`s_get`, `kal_get` and `kal_date_get` parse non-empty responses again.** They raised `ValueError` since spec 0.2.5 ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
 - **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172), or for OpenRouter's 402 as a generic `LLMProviderError`.
 - **`{{`, `{%` and `{#` in a document reach the model unchanged.** With a `validation_context`, e.g. in `extract_relevant_section`, they failed with "provider request failed" or changed the prompt (#171).
 
