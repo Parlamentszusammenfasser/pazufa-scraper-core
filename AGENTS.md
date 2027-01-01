@@ -233,7 +233,13 @@ Then regenerate and review the diff carefully.
 ## Project Structure
 
 - `pazufa_corelib/__init__.py` - public package exports
-- `pazufa_corelib/api_helpers.py` - `validate_for_upload`, `format_if_modified_since`
+- `pazufa_corelib/api_helpers.py` - `validate_for_upload`, `validate_sitzungstag_for_upload`, `format_if_modified_since`
+- `pazufa_corelib/api_convert.py` - `to_api_model`, `from_client_model`, `working_from_client_model`
+- `pazufa_corelib/uploader/` - async `Uploader` for Vorgänge and Sitzungstage, its results and errors
+  - `uploader.py` - `Uploader`: checks, compression, retries, and waiting during outages
+  - `result.py` - `UploadResult`, `UploadOutcome`, `ValidationOutcome`, `BackendStatus`
+  - `errors.py` - `UploadError` and its subclasses, `BackendUnavailableError`, `classify_response`
+  - `_helpers.py` - stateless internals
 - `pazufa_corelib/cache/` - `Cache` and its file system backend
 - `pazufa_corelib/llm/` - LLM connector, models, and prompts
 - `pazufa_corelib/normalization/` - text, date, URL, hash, name, and Schlagworte helpers

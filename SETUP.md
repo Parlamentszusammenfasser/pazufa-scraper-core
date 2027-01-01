@@ -103,6 +103,44 @@ from pazufa_corelib.api_model_working import WorkingVorgang
 from pazufa_corelib import validate_for_upload
 ```
 
+**Conversion** — from working models to the models that are uploaded, and from objects of the API client to either:
+
+```python
+from pazufa_corelib.api_convert import to_api_model, from_client_model, working_from_client_model
+```
+
+**Uploader** — checks Vorgänge and Sitzungen, uploads them to the backend and retries temporary failures. It converts
+working models and objects of the API client itself:
+
+```python
+import logging
+
+from pydantic import ValidationError
+
+from pazufa_corelib import UploadValidationError
+from pazufa_corelib.uploader import Uploader, UploadAuthError, UploadError
+
+LOGGER = logging.getLogger(__name__)
+
+
+async def upload_all(vorgaenge, api_url, api_key, scraper_id):
+    async with Uploader(api_url, api_key, scraper_id) as uploader:
+        for vorgang in vorgaenge:
+            try:
+                await uploader.upload_vorgang(vorgang)
+            except (ValidationError, UploadValidationError) as error:
+                LOGGER.warning("Not sent, the data is invalid: %s", error)
+            except UploadAuthError:
+                raise  # the API key is rejected, so every further upload would fail
+            except UploadError as error:
+                LOGGER.error("Not stored by the backend: %s", error)
+```
+
+The API key needs the scope `collector`. `async with` raises `BackendUnavailableError` if the backend can't be reached or
+rejects the key. Careful with `upload_sitzungstag(parlament, datum, sitzungen)`: it replaces the whole day, so the
+backend deletes stored Sitzungen that are missing from the list. Tutorial, configuration and error handling are in the
+[wiki](https://wiki.pazufa.de/de/scraper-core/corelib/Uploader) (German).
+
 **Normalization** — text, date, URL, and hash helpers, and resolvers for names and Schlagworte:
 
 ```python
