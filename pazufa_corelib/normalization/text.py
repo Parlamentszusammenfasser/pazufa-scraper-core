@@ -164,8 +164,8 @@ def _rejoin_line_end_hyphen(match: re.Match[str]) -> str:
         or (left_is_acronym and not right.isupper())
         or (right_is_acronym and not left.isupper())
     ):
-        return left + hyphen
-    return left
+        return f"{left}{hyphen}"
+    return str(left)
 
 
 # --- Public Functions ---------------------------------------------------------------

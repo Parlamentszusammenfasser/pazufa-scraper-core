@@ -485,7 +485,7 @@ class TestCacheDunderMethods:
     ) -> None:
         """Verify __setitem__ raises TypeError for unsupported type."""
         with pytest.raises(TypeError, match="Unsupported value type"):
-            cache["test_key"] = unsupported_value  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+            cache["test_key"] = unsupported_value  # ty: ignore[invalid-assignment]
 
     def test_contains_returns_true(self: Self, cache: Cache) -> None:
         """Verify __contains__ returns True when entry exists."""

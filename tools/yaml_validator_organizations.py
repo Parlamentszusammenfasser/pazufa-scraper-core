@@ -5,10 +5,10 @@ vocabulary before it is merged into the global mappings.
 
 Usage::
 
-    poetry run python -m tools.yaml_validator_organizations test_orgs.yaml
-    poetry run python -m tools.yaml_validator_organizations test_orgs.yaml \
+    uv run python -m tools.yaml_validator_organizations test_orgs.yaml
+    uv run python -m tools.yaml_validator_organizations test_orgs.yaml \
         extra1.yaml extra2.yaml
-    poetry run python -m tools.yaml_validator_organizations test_orgs.yaml \
+    uv run python -m tools.yaml_validator_organizations test_orgs.yaml \
         --match-threshold 85 --near-tie-epsilon 1.0
 """
 

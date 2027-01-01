@@ -25,12 +25,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+UV_LOCK = REPO_ROOT / "uv.lock"
 
 # Only the forms the publish steps accept: X.Y.Z (PyPI) and X.Y.ZrcN (TestPyPI).
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(rc\d+)?$")
 _BREAKING_RE = re.compile(r"^\w+(\([^)]*\))?!:|^BREAKING[ -]CHANGE:", re.MULTILINE)
 _FEAT_RE = re.compile(r"^feat(\([^)]*\))?:")
-_PYPROJECT_VERSION_RE = re.compile(r'^version = "[^"]*"$', re.MULTILINE)
 _UNRELEASED = "## [Unreleased]\n"
 
 
@@ -61,13 +61,6 @@ def version_key(version: str) -> tuple[int, int, int, float]:
     major, minor, patch, rc = match.groups()
     # an rc sorts below its final version
     return int(major), int(minor), int(patch), int(rc[2:]) if rc else float("inf")
-
-
-def set_pyproject_version(text: str, version: str) -> str:
-    new, count = _PYPROJECT_VERSION_RE.subn(f'version = "{version}"', text, count=1)
-    if count != 1:
-        raise ValueError("no 'version = \"...\"' line in pyproject.toml")
-    return new
 
 
 def bump_changelog(text: str, version: str, date: datetime.date) -> str:
@@ -110,21 +103,24 @@ def main() -> None:
             raise ValueError(f"RELEASE_VERSION {version} is not above {current}")
         if _git("tag", "--list", f"v{version}"):
             raise ValueError(f"v{version} is already tagged")
-        # Build both files before writing either, so a refusal changes nothing.
-        pyproject = set_pyproject_version(
-            PYPROJECT.read_text(encoding="utf-8"), version
-        )
+        # Everything that can refuse runs before the first write.
         changelog = CHANGELOG.read_text(encoding="utf-8")
         if "rc" not in version:
             today = datetime.datetime.now(datetime.UTC).date()
             changelog = bump_changelog(changelog, version, today)
     except ValueError as error:
         sys.exit(f"ERROR: {error}")
-    PYPROJECT.write_text(pyproject, encoding="utf-8")
+    # Also updates uv.lock, which records the project's version. Other packages keep
+    # their locked versions.
+    subprocess.run(  # noqa: S603  # version matched VERSION_RE
+        ["uv", "version", "--no-sync", version],  # noqa: S607  # uv from PATH, as in CI
+        cwd=REPO_ROOT,
+        check=True,
+    )
     CHANGELOG.write_text(changelog, encoding="utf-8")
 
     identity = ["-c", "user.name=PaZuFa Release", "-c", "user.email=pub@pazufa.de"]
-    files = [str(PYPROJECT), str(CHANGELOG)]
+    files = [str(PYPROJECT), str(UV_LOCK), str(CHANGELOG)]
     _git(*identity, "commit", "--message", f"chore(release): v{version}", "--", *files)
     _git(*identity, "tag", "--annotate", f"v{version}", "--message", f"v{version}")
     print(f"Prepared v{version} ({current} -> {version})")

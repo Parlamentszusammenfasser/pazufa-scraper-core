@@ -208,13 +208,13 @@ class TestSchlagworteResult:
 class TestMeinungResult:
     @pytest.mark.parametrize("score", [1, 2, 3, 4, 5])
     def test_valid_scores(self, score: int) -> None:
-        r = MeinungResult(meinung=score, begruendung="Begründung.")  # type: ignore[arg-type]
+        r = MeinungResult(meinung=score, begruendung="Begründung.")  # ty: ignore[invalid-argument-type]
         assert r.meinung == score
 
     @pytest.mark.parametrize("score", [0, 6, -1, 10])
     def test_invalid_scores(self, score: int) -> None:
         with pytest.raises(ValidationError):
-            MeinungResult(meinung=score, begruendung="Begründung.")  # type: ignore[arg-type]
+            MeinungResult(meinung=score, begruendung="Begründung.")  # ty: ignore[invalid-argument-type]
 
     def test_empty_begruendung_raises(self) -> None:
         with pytest.raises(ValidationError):

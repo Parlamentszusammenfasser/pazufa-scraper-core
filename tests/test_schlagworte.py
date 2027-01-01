@@ -128,11 +128,11 @@ class TestBuildJsonSachgebieteNoNumbers:
 class TestMakeValidatedList:
     @pytest.fixture()
     def str_list_type(self) -> type[Any]:
-        return _make_validated_list({"Alfa", "Beta", "Gamma"}, "Invalid items")  # type: ignore[no-any-return]
+        return _make_validated_list({"Alfa", "Beta", "Gamma"}, "Invalid items")
 
     @pytest.fixture()
     def int_list_type(self) -> type[Any]:
-        return _make_validated_list({1, 2, 3}, "Invalid numbers")  # type: ignore[no-any-return]
+        return _make_validated_list({1, 2, 3}, "Invalid numbers")
 
     def test_valid_string_values_pass(self, str_list_type: type[Any]) -> None:
         adapter: TypeAdapter[Any] = TypeAdapter(str_list_type)

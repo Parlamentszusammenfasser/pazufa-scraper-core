@@ -1,7 +1,7 @@
 """Tests for tools.run_checks.
 
 The runner tests start tiny ``python -c`` subprocesses of the current
-interpreter; no project tool (ruff, mypy, pytest, pip-audit) is ever invoked.
+interpreter; no project tool (ruff, ty, pytest, pip-audit) is ever invoked.
 """
 
 import asyncio
@@ -134,7 +134,7 @@ def test_py_does_not_split_extra_arguments() -> None:
 
 
 def test_cmd_splits_a_command_line() -> None:
-    assert cmd("poetry check") == ("poetry", "check")
+    assert cmd("uv lock --check") == ("uv", "lock", "--check")
 
 
 def test_step_collects_commands() -> None:
@@ -156,7 +156,7 @@ def test_build_steps_names_and_order() -> None:
         "security",
         "security-ci",
         "licenses",
-        "poetry-check",
+        "lock-check",
     ]
 
 
@@ -197,9 +197,9 @@ def test_secrets_scan_runs_the_hook_wrapper_and_not_scan_baseline() -> None:
     assert scan.commands == (py("tools.run_secrets_scan"),)
 
 
-def test_only_poetry_check_requires_an_executable() -> None:
+def test_only_lock_check_requires_an_executable() -> None:
     required = {s.name: s.requires for s in build_steps("linux") if s.requires}
-    assert required == {"poetry-check": "poetry"}
+    assert required == {"lock-check": "uv"}
 
 
 # --- select_steps ----------------------------------------------------------
@@ -226,15 +226,15 @@ def test_select_steps_rejects_unknown_names() -> None:
 def test_find_missing_modules_reports_only_selected_steps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(run_checks, "_is_importable", lambda module: module != "mypy")
+    monkeypatch.setattr(run_checks, "_is_importable", lambda module: module != "ty")
     steps = build_steps("linux")
 
-    assert find_missing_modules(steps) == ["mypy"]
+    assert find_missing_modules(steps) == ["ty"]
     assert find_missing_modules(select_steps(steps, ["lint"])) == []
 
 
 def test_find_missing_modules_ignores_non_module_commands() -> None:
-    steps = (step("poetry-check", cmd("poetry check"), requires="poetry"),)
+    steps = (step("lock-check", cmd("uv lock --check"), requires="uv"),)
     assert find_missing_modules(steps) == []
 
 
@@ -255,13 +255,13 @@ def test_format_summary_failed_and_skipped() -> None:
         [
             _result("lint"),
             _result("typecheck", Status.FAILED, "exit code 1"),
-            _result("poetry-check", Status.SKIPPED, "Required poetry not found."),
+            _result("lock-check", Status.SKIPPED, "Required uv not found."),
         ]
     )
 
     assert "✗ typecheck" in text
     assert "exit code 1" in text
-    assert "○ poetry-check" in text
+    assert "○ lock-check" in text
     assert "1 of 3 checks passed, 1 failed, 1 skipped" in text
     assert "Rerun failed: python -m tools.run_checks typecheck" in text
 
@@ -426,7 +426,7 @@ def _mixed_results() -> list[Result]:
         _result("lint"),
         _result("test", warnings="w"),
         _result("typecheck", Status.FAILED, "exit code 1"),
-        _result("poetry-check", Status.SKIPPED, "Required poetry not found."),
+        _result("lock-check", Status.SKIPPED, "Required uv not found."),
     ]
 
 
@@ -445,10 +445,10 @@ def test_format_summary_paints_the_step_name_like_the_marker() -> None:
     lines = format_summary(_mixed_results(), color=True).splitlines()
 
     # The name is padded to the widest name before it is painted.
-    assert f" {paint('lint        ', 'green', color=True)}" in lines[0]
-    assert f" {paint('test        ', 'yellow', color=True)}" in lines[1]
-    assert f" {paint('typecheck   ', 'red', color=True)}" in lines[2]
-    assert f" {paint('poetry-check', 'dim', color=True)}" in lines[3]
+    assert f" {paint('lint      ', 'green', color=True)}" in lines[0]
+    assert f" {paint('test      ', 'yellow', color=True)}" in lines[1]
+    assert f" {paint('typecheck ', 'red', color=True)}" in lines[2]
+    assert f" {paint('lock-check', 'dim', color=True)}" in lines[3]
 
 
 def test_format_summary_colors_the_totals_by_the_worst_result() -> None:
@@ -617,7 +617,7 @@ _BOARD_DEFAULTS = {
 )
 def test_use_board(mode: str, overrides: dict[str, object], expected: bool) -> None:
     kwargs = {**_BOARD_DEFAULTS, **overrides}
-    assert use_board(mode, **kwargs) is expected  # type: ignore[arg-type]
+    assert use_board(mode, **kwargs) is expected  # ty: ignore[invalid-argument-type]
 
 
 def test_windows_console_with_vt_needs_no_environment_hint(
@@ -626,7 +626,7 @@ def test_windows_console_with_vt_needs_no_environment_hint(
     monkeypatch.setattr("tools.run_checks._windows_console_has_vt", lambda: True)
     kwargs = {**_BOARD_DEFAULTS, "windows": True}
 
-    assert use_board("auto", **kwargs) is True  # type: ignore[arg-type]
+    assert use_board("auto", **kwargs) is True  # ty: ignore[invalid-argument-type]
     assert use_color("auto", isatty=True, environ={}, windows=True) is True
     assert use_color("auto", isatty=False, environ={}, windows=True) is False
 
@@ -1384,7 +1384,7 @@ def test_main_returns_2_when_modules_are_missing(
     assert main([]) == 2
     err = capsys.readouterr().err
     assert "ruff" in err
-    assert "poetry install --with dev" in err
+    assert "uv sync" in err
 
 
 def test_module_loads_without_rich() -> None:

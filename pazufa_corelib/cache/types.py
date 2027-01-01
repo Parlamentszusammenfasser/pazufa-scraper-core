@@ -49,7 +49,7 @@ class _KeyMeta(EnumMeta):
         if cls is Key and not args and not kwargs:
             for subclass in cls.__subclasses__():
                 try:
-                    return subclass(value)  # ty: ignore[too-many-positional-arguments]
+                    return subclass(value)
 
                 except ValueError:
                     pass

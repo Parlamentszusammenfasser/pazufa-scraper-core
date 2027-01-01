@@ -6,8 +6,8 @@ Extra arguments are passed through to pip-audit unchanged.
 
 Usage::
 
-    poetry run python -m tools.run_pip_audit
-    poetry run python -m tools.run_pip_audit --format json
+    uv run python -m tools.run_pip_audit
+    uv run python -m tools.run_pip_audit --format json
 """
 
 import subprocess
@@ -51,7 +51,7 @@ def build_command(ignored: list[str], extra_args: list[str]) -> list[str]:
     cmd = [sys.executable, "-m", "pip_audit"]
     for cve in ignored:
         cmd += ["--ignore-vuln", cve]
-    return cmd + extra_args
+    return [*cmd, *extra_args]
 
 
 def main() -> int:

@@ -226,12 +226,12 @@ def test_station_no_longer_accepts_trojanergefahr() -> None:
     to put the value now. Pinned so a reinstatement upstream is noticed.
     """
     with pytest.raises(TypeError):
-        Station(  # type: ignore[call-arg]
+        Station(
             typ=Stationstyp.PARL_INITIATIV,
             dokumente=[],
             zp_start=datetime(2024, 1, 1, tzinfo=timezone.utc),
             gremium=Gremium(name="Plenum", parlament=Parlament.BW, wahlperiode=17),
-            trojanergefahr=2,
+            trojanergefahr=2,  # ty: ignore[unknown-argument]
         )
 
 

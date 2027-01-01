@@ -42,7 +42,7 @@ This runs linting, type checking, security audit, and the full test suite. Other
 | Target           | What it does                              |
 |------------------|-------------------------------------------|
 | `make lint`      | `ruff check` + `ruff format --check`      |
-| `make typecheck` | `mypy pazufa_corelib`                     |
+| `make typecheck` | `ty check`                                |
 | `make security`  | `pip-audit`                               |
 | `make test`      | `pytest -v`                               |
 | `make coverage`  | pytest with term + XML coverage report    |
@@ -64,24 +64,24 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 
 | Step | What it does |
 |------|--------------|
-| `setup` | Installs Poetry and all dependencies (including dev) into `.venv` |
-| `check-lock` | Verifies `poetry.lock` is consistent with `pyproject.toml` |
-| `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `mypy` |
+| `setup` | Installs uv and all dependencies (including dev) into `.venv` |
+| `check-lock` | Verifies `uv.lock` is consistent with `pyproject.toml` |
+| `format-and-type-check` | Runs `ruff format --check`, `ruff check`, and `ty check` |
 | `secrets-scan` | Fails on secrets not in `.secrets.baseline`; mark a false positive with `pragma: allowlist secret` |
 | `package` | Builds the wheel, installs it without dev dependencies and imports every module |
 | `test` | Runs the test suite via `pytest` |
-| `newest-dependencies` | Weekly run only: the tests against the newest allowed dependencies instead of `poetry.lock` |
+| `newest-dependencies` | Weekly run only: the tests against the newest allowed dependencies instead of `uv.lock` |
 
 `package`, `test` and `newest-dependencies` are their own workflow (`.woodpecker/test.yml`), which runs on Python 3.12 to 3.15 in parallel to the others. All images are pinned by digest; the release and publish steps are listed under CI Workflow in [SETUP.md](SETUP.md).
 
 ## Tech Stack
 
-- **Python 3.12**
-- **Poetry** for dependency management
+- **Python 3.12+**; local development uses 3.15 (`.python-version`)
+- **uv** for dependency management and builds
 - **Pydantic v2** for validation and structured models
 - **pytest**, **pytest-asyncio**, **pytest-cov** for testing
 - **ruff** for linting (`ruff check`) and formatting (`ruff format`)
-- **mypy** for static type checking (strict: `disallow_untyped_defs`, `warn_return_any`)
+- **ty** for static type checking (with `unsound-return`); ruff's `ANN` rules require type annotations
 - **LiteLLM** + **Instructor** for provider-agnostic LLM integration
 - **Woodpecker CI** verifies formatting, type checks, and tests
 
@@ -89,7 +89,7 @@ The project uses [Woodpecker CI](https://woodpecker-ci.org/). The pipeline runs 
 
 - Use Python 3.12 features deliberately, but keep code straightforward
 - Public functions, methods, and classes should be typed
-- Preserve compatibility with the configured `mypy` strictness
+- Keep `ty check` clean; suppress a finding only with its rule name: `# ty: ignore[rule-name]`
 - Prefer explicit domain exceptions over generic `Exception` or `RuntimeError`
 
 ### Language
@@ -150,9 +150,9 @@ Candidate vocabulary YAML files can be checked for ID, exact-name, and fuzzy col
 **As a CLI** (positional `files` replace the built-in defaults; warnings are printed, hard errors exit 1):
 
 ```bash
-poetry run python -m tools.yaml_validator_authors my_authors.yaml
-poetry run python -m tools.yaml_validator_organizations my_orgs.yaml
-poetry run python -m tools.yaml_validator_tags my_tags.yaml
+uv run python -m tools.yaml_validator_authors my_authors.yaml
+uv run python -m tools.yaml_validator_organizations my_orgs.yaml
+uv run python -m tools.yaml_validator_tags my_tags.yaml
 ```
 
 **As Python functions** — import directly from the validator's own module (not `from tools import …`, since `tools/__init__.py` is intentionally docstring-only to avoid the `python -m` double-load warning):
@@ -186,8 +186,8 @@ Each function raises `ValueError` on collisions / schema problems and `FileNotFo
 Run a specific test file or function:
 
 ```bash
-poetry run pytest tests/test_specific.py
-poetry run pytest tests/test_specific.py::test_function
+uv run pytest tests/test_specific.py
+uv run pytest tests/test_specific.py::test_function
 ```
 
 ## Git Workflow

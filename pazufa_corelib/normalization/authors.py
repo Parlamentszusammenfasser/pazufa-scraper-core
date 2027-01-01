@@ -448,7 +448,7 @@ class AuthorResolver:
                             score=0.0,
                         )
 
-        return results  # type: ignore[return-value]  # all slots filled by construction
+        return results  # ty: ignore[invalid-explicit-return]  # all slots filled by construction
 
     def explain(self, query: str, k: int = 5) -> dict[str, Any]:
         """Trace the resolution path of a query for diagnostics.
@@ -497,7 +497,7 @@ class AuthorResolver:
             return trace
 
         top_n = min(k, len(self._canonical_keys))
-        candidates = process.extract(  # type: ignore[call-overload]
+        candidates = process.extract(
             normalized_key,
             self._canonical_keys,
             scorer=fuzz.WRatio,

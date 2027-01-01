@@ -16,7 +16,7 @@ mode. The script prints per-bucket hit/miss statistics and a sampled
 comparison table.
 
 Run with:
-    poetry run python tools/canonicalise_tags_sachgebiete_test.py
+    uv run python tools/canonicalise_tags_sachgebiete_test.py
 """
 
 from __future__ import annotations

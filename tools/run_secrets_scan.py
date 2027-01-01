@@ -12,7 +12,7 @@ and this wrapper reports an out-of-date baseline instead.
 
 Usage::
 
-    poetry run python -m tools.run_secrets_scan
+    uv run python -m tools.run_secrets_scan
 
 Extra arguments are passed through to the hook.
 

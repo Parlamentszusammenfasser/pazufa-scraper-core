@@ -46,7 +46,7 @@ class TestKeyUsage:
     def test_non_string_raises(self: Self, invalid_key: object) -> None:
         """Verify non-string input raises TypeError."""
         with pytest.raises(TypeError, match=r"Only str allowed."):
-            Key(invalid_key)  # type: ignore[arg-type]
+            Key(invalid_key)
 
 
 INVALID_KEYS = ["", ".", "..", "../x", "a/b", "/abs", ".hidden", "a b", "x" * 201]

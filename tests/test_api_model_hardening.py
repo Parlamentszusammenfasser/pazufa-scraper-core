@@ -104,12 +104,12 @@ class TestTzDatetime:
         assert m.ts.tzinfo is not None
 
     def test_naive_string_input_gets_utc(self) -> None:
-        m = _Model(req="x", ts="2024-03-07T12:00:00")  # type: ignore[arg-type]
+        m = _Model(req="x", ts="2024-03-07T12:00:00")
         assert m.ts is not None
         assert m.ts.utcoffset() == timedelta(0)
 
     def test_offset_string_input_preserved(self) -> None:
-        m = _Model(req="x", ts="2024-03-07T12:00:00+02:00")  # type: ignore[arg-type]
+        m = _Model(req="x", ts="2024-03-07T12:00:00+02:00")
         assert m.ts is not None
         assert m.ts.utcoffset() == timedelta(hours=2)
 
@@ -148,7 +148,7 @@ class TestTzDatetime:
 
     def test_non_datetime_input_still_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            _Model(req="x", ts="not a timestamp")  # type: ignore[arg-type]
+            _Model(req="x", ts="not a timestamp")
 
 
 # =====================================================================
@@ -284,8 +284,8 @@ class TestSha256Hex:
     def test_digest_on_dokument_is_normalised(self, sha256_digest: str) -> None:
         doc = Dokument(
             autoren=[Autor(organisation="SPD")],
-            hash=sha256_digest.upper(),  # type: ignore[arg-type]
-            link="https://example.org/doc.pdf",  # type: ignore[arg-type]
+            hash=sha256_digest.upper(),
+            link="https://example.org/doc.pdf",
             titel="Ein Titel",
             volltext="Ein Volltext",
             typ=Doktyp.entwurf,
@@ -606,15 +606,15 @@ class TestBlankStringHandling:
         rather than an ``int_parsing`` error — an empty CSV cell reads as "not
         present" there too.
         """
-        assert _Model(req="x", number="   ").number is None  # type: ignore[arg-type]
+        assert _Model(req="x", number="   ").number is None
 
     def test_non_blank_garbage_on_int_field_still_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            _Model(req="x", number="zwölf")  # type: ignore[arg-type]
+            _Model(req="x", number="zwölf")
 
     def test_unknown_extra_field_ignored(self) -> None:
         """Blank extras hit the validator with a field name of their own."""
-        m = _Model(req="x", unknown="   ")  # type: ignore[call-arg]
+        m = _Model(req="x", unknown="   ")  # ty: ignore[pydantic-discarded-extra-argument]
         assert not hasattr(m, "unknown")
 
 

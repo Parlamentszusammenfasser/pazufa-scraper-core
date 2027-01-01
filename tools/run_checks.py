@@ -8,14 +8,14 @@ text is printed with --show-warnings. Verbose mode streams everything.
 
 Usage::
 
-    poetry run python -m tools.run_checks
-    poetry run python -m tools.run_checks -v            # stream all output
-    poetry run python -m tools.run_checks lint test     # only these steps
-    poetry run python -m tools.run_checks -j 4          # run steps in parallel
-    poetry run python -m tools.run_checks --color never # also: NO_COLOR, FORCE_COLOR
-    poetry run python -m tools.run_checks --progress never  # no live board
-    poetry run python -m tools.run_checks --errors short    # relevant part only
-    poetry run python -m tools.run_checks --show-warnings   # print the warnings
+    uv run python -m tools.run_checks
+    uv run python -m tools.run_checks -v            # stream all output
+    uv run python -m tools.run_checks lint test     # only these steps
+    uv run python -m tools.run_checks -j 4          # run steps in parallel
+    uv run python -m tools.run_checks --color never # also: NO_COLOR, FORCE_COLOR
+    uv run python -m tools.run_checks --progress never  # no live board
+    uv run python -m tools.run_checks --errors short    # relevant part only
+    uv run python -m tools.run_checks --show-warnings   # print the warnings
 
 On a terminal the steps are shown as a live board on stderr while they run.
 
@@ -184,7 +184,7 @@ def build_steps(operating_system: str) -> tuple[Step, ...]:
         # a second command would stay unrun and unreported after a failure.
         step("lint", py("ruff check")),
         step("format-check", py("ruff format --check")),
-        step("typecheck", py("mypy pazufa_corelib")),
+        step("typecheck", py("ty check")),
         # The wrapper runs detect-secrets-hook, which fails on new secrets;
         # "detect-secrets scan --baseline" would add them to the baseline and pass.
         step("secrets-scan", py("tools.run_secrets_scan")),
@@ -198,7 +198,7 @@ def build_steps(operating_system: str) -> tuple[Step, ...]:
             ),
         ),
         step("licenses", py("pylic check", *_license_flags(operating_system))),
-        step("poetry-check", cmd("poetry check"), requires="poetry"),
+        step("lock-check", cmd("uv lock --check"), requires="uv"),
     )
 
 
@@ -880,7 +880,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if missing_modules:
         print(
             f"Missing in {PY}: {', '.join(missing_modules)}\n"
-            "Install the dev dependencies with: poetry install --with dev",
+            "Install the dev dependencies with: uv sync",
             file=sys.stderr,
         )
         return 2

@@ -168,7 +168,7 @@ class FileSystemBackend(Backend):
         if not isinstance(value, dict):
             msg = f"Stored value for '{key}' is not a JSON object."
             raise ValueTypeError(msg)
-        return value
+        return value  # ty: ignore[unsound-return]
 
     def set_dict(self: Self, key: Key, value: dict[str, object]) -> None:
         """Write a dict value to cache.

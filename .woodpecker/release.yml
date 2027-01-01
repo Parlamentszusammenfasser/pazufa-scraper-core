@@ -26,28 +26,44 @@ clone:
 
 steps:
   # --- Cut a release — manual run on main only ---
-  # tools/release.py bumps pyproject.toml + CHANGELOG.md, commits and tags
-  # vX.Y.Z; this step pushes both to main, and the tag push runs the publish
-  # steps below. Optional pipeline variable RELEASE_VERSION, empty = semver
-  # from commits. release_ssh_key: private key of a deploy key with write
-  # access, limited to the "manual" event in the Woodpecker secret settings.
-  - name: release
+  # tools/release.py bumps pyproject.toml, uv.lock and CHANGELOG.md, commits and
+  # tags vX.Y.Z. Optional pipeline variable RELEASE_VERSION, empty = semver from
+  # commits. Own step, so the installed tools never see the deploy key.
+  - name: prepare-release
     image: *python_image
     when:
       - event: manual
     environment:
-      RELEASE_SSH_KEY:
-        from_secret: release_ssh_key  # pragma: allowlist secret
+      PIP_ONLY_BINARY: ":all:"
+      UV_PYTHON: python # the image's, not .python-version
+      UV_PYTHON_DOWNLOADS: never
     commands:
       - |
         if [ "${CI_COMMIT_BRANCH}" != "main" ]; then
           echo "ERROR: releases are cut from main only, not '${CI_COMMIT_BRANCH}'" >&2
           exit 1
         fi
-      - apt-get update -qq && apt-get install -y -qq --no-install-recommends git openssh-client > /dev/null
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends git > /dev/null
       - git config --global --add safe.directory "${CI_WORKSPACE}"
       - git fetch --quiet --unshallow --tags "${CI_REPO_CLONE_URL}"
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - python tools/release.py
+      - uv lock --check # nothing is pushed if the tag pipeline would fail on it
+
+  # Pushes the commit and the tag to main; the tag push runs the publish steps
+  # below. release_ssh_key: private key of a deploy key with write access, limited
+  # to the "manual" event in the Woodpecker secret settings.
+  - name: push-release
+    image: *python_image
+    depends_on: [prepare-release]
+    when:
+      - event: manual
+    environment:
+      RELEASE_SSH_KEY:
+        from_secret: release_ssh_key  # pragma: allowlist secret
+    commands:
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends git openssh-client > /dev/null
+      - git config --global --add safe.directory "${CI_WORKSPACE}"
       - mkdir -p ~/.ssh && printf '%s\n' "$${RELEASE_SSH_KEY}" > ~/.ssh/release_key && chmod 600 ~/.ssh/release_key
       # Codeberg's published host key: docs.codeberg.org/security/ssh-fingerprint
       - echo "codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB" > ~/.ssh/known_hosts
@@ -134,9 +150,12 @@ steps:
       - event: tag
     environment:
       PIP_ONLY_BINARY: ":all:"
+      UV_PYTHON: python # the image's, not .python-version
+      UV_PYTHON_DOWNLOADS: never
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
-      - poetry build
+      # Offline: uses the build backend inside the hash-pinned uv, downloads nothing.
+      - uv build --offline
 
   - name: check-dist
     image: *python_image

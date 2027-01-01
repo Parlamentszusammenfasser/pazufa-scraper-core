@@ -252,29 +252,29 @@ Hard errors exit with code 1. Warnings are printed but do not fail the run — r
 ### Authors
 
 ```bash
-poetry run python -m tools.yaml_validator_authors my_authors.yaml
+uv run python -m tools.yaml_validator_authors my_authors.yaml
 # validate against a custom reference set (replaces the built-in AUTHORS_FILES):
-poetry run python -m tools.yaml_validator_authors my_authors.yaml already_merged.yaml
+uv run python -m tools.yaml_validator_authors my_authors.yaml already_merged.yaml
 # tune the fuzzy threshold (0–100, default 90):
-poetry run python -m tools.yaml_validator_authors my_authors.yaml --match-threshold 85
+uv run python -m tools.yaml_validator_authors my_authors.yaml --match-threshold 85
 ```
 
 ### Organizations
 
 ```bash
-poetry run python -m tools.yaml_validator_organizations my_orgs.yaml
-poetry run python -m tools.yaml_validator_organizations my_orgs.yaml already_merged.yaml
+uv run python -m tools.yaml_validator_organizations my_orgs.yaml
+uv run python -m tools.yaml_validator_organizations my_orgs.yaml already_merged.yaml
 # tune both thresholds:
-poetry run python -m tools.yaml_validator_organizations my_orgs.yaml \
+uv run python -m tools.yaml_validator_organizations my_orgs.yaml \
     --match-threshold 85 --near-tie-epsilon 1.0
 ```
 
 ### Tags
 
 ```bash
-poetry run python -m tools.yaml_validator_tags my_tags.yaml
-poetry run python -m tools.yaml_validator_tags my_tags.yaml already_merged.yaml
-poetry run python -m tools.yaml_validator_tags my_tags.yaml \
+uv run python -m tools.yaml_validator_tags my_tags.yaml
+uv run python -m tools.yaml_validator_tags my_tags.yaml already_merged.yaml
+uv run python -m tools.yaml_validator_tags my_tags.yaml \
     --match-threshold 85 --near-tie-epsilon 1.0
 ```
 

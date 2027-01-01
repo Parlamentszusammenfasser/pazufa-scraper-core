@@ -190,13 +190,13 @@ class NameIDResolution(BaseModel):
     canonical_name: str
     score: float = Field(..., description="0.0 means no match cleared the cutoff")
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def matched(self) -> bool:
         """Return True if the score is above 0.0, indicating a successful match."""
         return self.score > 0.0
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def changed(self) -> bool:
         """Return True if the canonical name differs from the original input."""
