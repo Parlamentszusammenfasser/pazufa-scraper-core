@@ -114,13 +114,16 @@ Merging to `main` publishes nothing. A maintainer cuts a release by hand:
 3. After all checks pass, the `prepare-release` step runs [tools/release.py](tools/release.py): it sets the version in
    `pyproject.toml` and `uv.lock` (`uv version`), turns `[Unreleased]` into `[X.Y.Z] - DD.MM.YYYY` (final releases only), commits
    `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The `push-release` step pushes both to `main`.
-4. The tag pipeline checks that the tag matches `pyproject.toml`, final tags are on `main` and the version is not
+4. The tag pipeline checks that the tag matches `pyproject.toml`, the tagged commit is on `main` and the version is not
    published yet, then uploads `vX.Y.ZrcN` to TestPyPI and `vX.Y.Z` to PyPI.
 
 Without `RELEASE_VERSION` the version follows the commits since the last tag. Before 1.0: breaking change → minor,
 anything else → patch. From 1.0: breaking → major, `feat` → minor, anything else → patch. An rc version is finalised
 (`0.4.0rc1` → `0.4.0`). The job refuses to run on any branch but `main`, with an empty `[Unreleased]` (final releases),
 for a `RELEASE_VERSION` not above the current version, or for a version that is already tagged. If `main` moved during the run, the push is rejected; run it again.
+
+If either pipeline fails, `notify.yml` posts a link in Mattermost. Start all workflows for that: Woodpecker leaves
+`notify` out if you select only `release`.
 
 If the tag pipeline fails after the push, `main` already carries the version and its tag. A transient failure (upload
 error, token setting): restart the tag pipeline in Woodpecker. Anything that needs a fix on `main`: merge the fix and

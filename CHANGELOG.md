@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Release candidates must be on `main` too,** and a failed release is reported in Mattermost.
+
 ## [0.3.8] - 01.01.2027
 
 ### Added
