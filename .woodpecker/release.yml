@@ -1,6 +1,7 @@
-# Release (manual run on main) and publish (tag push), only after every check and
-# test passed. Own workflow: its workspace, unlike that of checks.yml and test.yml,
-# never sees the installed dependencies.
+# Release (manual run on main), publish (tag push) and trial run for TestPyPI (manual
+# run with RELEASE_TARGET=testpypi), only after every check and test passed. Own
+# workflow: its workspace, unlike that of checks.yml and test.yml, never sees the
+# installed dependencies.
 when:
   - event: [tag, manual]
 
@@ -29,6 +30,8 @@ steps:
   # tools/release.py bumps pyproject.toml, uv.lock and CHANGELOG.md, commits and
   # tags vX.Y.Z. Optional pipeline variable RELEASE_VERSION, empty = semver from
   # commits. Own step, so the installed tools never see the deploy key.
+  # With RELEASE_TARGET=testpypi it only sets a .dev version in the workspace. That is
+  # allowed on every branch, to try out pipeline changes before they are merged.
   - name: prepare-release
     image: *python_image
     when:
@@ -39,7 +42,7 @@ steps:
       UV_PYTHON_DOWNLOADS: never
     commands:
       - |
-        if [ "${CI_COMMIT_BRANCH}" != "main" ]; then
+        if [ "${CI_COMMIT_BRANCH}" != "main" ] && [ "$RELEASE_TARGET" != "testpypi" ]; then
           echo "ERROR: releases are cut from main only, not '${CI_COMMIT_BRANCH}'" >&2
           exit 1
         fi
@@ -58,10 +61,18 @@ steps:
     depends_on: [prepare-release]
     when:
       - event: manual
+        evaluate: 'RELEASE_TARGET != "testpypi"'
     environment:
       RELEASE_SSH_KEY:
         from_secret: release_ssh_key  # pragma: allowlist secret
     commands:
+      # Again, in case the condition above ever fails: a trial run may be on any branch,
+      # and the push below would put that branch on main.
+      - |
+        if [ "$RELEASE_TARGET" = "testpypi" ] || [ "${CI_COMMIT_BRANCH}" != "main" ]; then
+          echo "ERROR: not a release on main, nothing is pushed" >&2
+          exit 1
+        fi
       - apt-get update -qq && apt-get install -y -qq --no-install-recommends git openssh-client > /dev/null
       - git config --global --add safe.directory "${CI_WORKSPACE}"
       - mkdir -p ~/.ssh && printf '%s\n' "$${RELEASE_SSH_KEY}" > ~/.ssh/release_key && chmod 600 ~/.ssh/release_key
@@ -70,7 +81,7 @@ steps:
       # rejected without changes if main moved since this run started
       - GIT_SSH_COMMAND="ssh -i ~/.ssh/release_key -o IdentitiesOnly=yes -o UserKnownHostsFile=~/.ssh/known_hosts" git push --atomic --follow-tags "git@codeberg.org:${CI_REPO}.git" HEAD:refs/heads/main
 
-  # --- Publish steps — only run on tag push ---
+  # --- Publish steps — run on tag push; build and check-dist also in a trial run ---
 
   - name: check-version
     image: *python_image
@@ -86,24 +97,18 @@ steps:
           exit 1
         fi
 
-  # A final release must come from reviewed code on main; rc tags may come
-  # from any branch.
+  # Every release, rc included, must come from reviewed code on main.
   - name: check-on-main
     image: *git_image
     depends_on: [check-version]
     when:
       - event: tag
     commands:
-      - |
-        if echo "${CI_COMMIT_TAG}" | grep -qE 'rc[0-9]+$'; then
-          echo "rc tag, not checked"
-          exit 0
-        fi
       - git config --global --add safe.directory "${CI_WORKSPACE}"
       - git fetch --quiet --unshallow "${CI_REPO_CLONE_URL}" main
       - |
         if ! git merge-base --is-ancestor "${CI_COMMIT_SHA}" FETCH_HEAD; then
-          echo "ERROR: ${CI_COMMIT_TAG} (${CI_COMMIT_SHA}) is not on main; final releases are cut from main only" >&2
+          echo "ERROR: ${CI_COMMIT_TAG} (${CI_COMMIT_SHA}) is not on main; releases are cut from main only" >&2
           exit 1
         fi
 
@@ -115,39 +120,37 @@ steps:
     commands:
       - VERSION="${CI_COMMIT_TAG#v}"
       - |
-        if echo "$CI_COMMIT_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+rc[0-9]+$'; then
-          INDEX_URL="https://test.pypi.org/pypi/pazufa_corelib/$VERSION/json"
-          INDEX_NAME="TestPyPI"
-        elif echo "$CI_COMMIT_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-          INDEX_URL="https://pypi.org/pypi/pazufa_corelib/$VERSION/json"
-          INDEX_NAME="PyPI"
-        else
+        if ! echo "$CI_COMMIT_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$'; then
           echo "ERROR: tag '$CI_COMMIT_TAG' does not match a recognized release pattern (vX.Y.Z or vX.Y.ZrcN)" >&2
           exit 1
         fi
-        export INDEX_URL INDEX_NAME VERSION
+        export VERSION
         python -c "
         import urllib.request, urllib.error, sys, os
-        url = os.environ['INDEX_URL']
-        name = os.environ['INDEX_NAME']
         version = os.environ['VERSION']
         try:
-            urllib.request.urlopen(url)
-            print(f'ERROR: v{version} already exists on {name} — bump the version in pyproject.toml or delete the tag', file=sys.stderr)
+            urllib.request.urlopen(f'https://pypi.org/pypi/pazufa_corelib/{version}/json')
+            print(f'ERROR: v{version} already exists on PyPI — bump the version in pyproject.toml or delete the tag', file=sys.stderr)
             sys.exit(1)
         except urllib.error.HTTPError as e:
             if e.code == 404:
-                print(f'OK: v{version} not yet on {name}')
+                print(f'OK: v{version} not yet on PyPI')
             else:
-                print(f'ERROR: unexpected HTTP {e.code} from {name}', file=sys.stderr)
+                print(f'ERROR: unexpected HTTP {e.code} from PyPI', file=sys.stderr)
                 raise
         "
 
   - name: build
     image: *python_image
-    depends_on: [check-not-published]
+    depends_on:
+      - name: check-not-published
+        optional: true # only on tag push
+      - name: prepare-release
+        optional: true # only in a trial run
     when:
       - event: tag
+      - event: manual
+        evaluate: 'RELEASE_TARGET == "testpypi"'
     environment:
       PIP_ONLY_BINARY: ":all:"
       UV_PYTHON: python # the image's, not .python-version
@@ -162,17 +165,77 @@ steps:
     depends_on: [build]
     when:
       - event: tag
+      - event: manual
+        evaluate: 'RELEASE_TARGET == "testpypi"'
     environment:
       PIP_ONLY_BINARY: ":all:"
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - twine check dist/* --strict
 
+  - name: publish-pypi
+    image: *python_image
+    depends_on: [check-dist]
+    when:
+      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+(rc[0-9]+)?$"'
+    environment:
+      TWINE_USERNAME: __token__
+      PIP_ONLY_BINARY: ":all:"
+      PYPI_TOKEN:
+        from_secret: pypi_token  # pragma: allowlist secret
+    commands:
+      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
+      - TWINE_PASSWORD=$PYPI_TOKEN twine upload dist/*
+
+  # Release entry on Codeberg with the version's CHANGELOG.md section, for final releases
+  # only. If only this step fails, don't restart the pipeline (check-not-published would
+  # stop it): run the script by hand. codeberg_release_token: see "Releasing" in
+  # CONTRIBUTING.md.
+  - name: codeberg-release
+    image: *python_image
+    depends_on: [publish-pypi]
+    when:
+      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+$"'
+    environment:
+      CODEBERG_TOKEN:
+        from_secret: codeberg_release_token  # pragma: allowlist secret
+    commands:
+      - python tools/codeberg_release.py "${CI_COMMIT_TAG}"
+
+  # Tells the users about a final release. Own webhook, as notify.yml posts the CI
+  # failures elsewhere. If only this step fails, the release is complete: post it by hand.
+  - name: announce-release
+    image: *python_image
+    depends_on: [codeberg-release]
+    when:
+      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+$"'
+    environment:
+      MATTERMOST_WEBHOOK:
+        from_secret: mattermost_release_webhook  # pragma: allowlist secret
+    commands:
+      - |
+        python -c "
+        import json, os, urllib.request
+        env = os.environ
+        tag = env['CI_COMMIT_TAG']
+        url = f'https://codeberg.org/PaZuFa/pazufa-scraper-core/releases/tag/{tag}'
+        text = f':tada: **pazufa-corelib {tag[1:]}** ist erschienen: [Änderungen auf Codeberg]({url})'
+        urllib.request.urlopen(urllib.request.Request(
+            env['MATTERMOST_WEBHOOK'],
+            json.dumps({'text': text}).encode(),
+            {'Content-Type': 'application/json'},
+        ), timeout=30)
+        "
+
+  # --- TestPyPI trial run — manual run with RELEASE_TARGET=testpypi ---
+  # Uses prepare-release, build and check-dist above, then uploads here.
+
   - name: publish-testpypi
     image: *python_image
     depends_on: [check-dist]
     when:
-      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+rc[0-9]+$"'
+      - event: manual
+        evaluate: 'RELEASE_TARGET == "testpypi"'
     environment:
       TWINE_REPOSITORY_URL: https://test.pypi.org/legacy/
       TWINE_USERNAME: __token__
@@ -182,17 +245,3 @@ steps:
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - TWINE_PASSWORD=$TESTPYPI_TOKEN twine upload dist/*
-
-  - name: publish-pypi
-    image: *python_image
-    depends_on: [check-dist]
-    when:
-      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+$"'
-    environment:
-      TWINE_USERNAME: __token__
-      PIP_ONLY_BINARY: ":all:"
-      PYPI_TOKEN:
-        from_secret: pypi_token  # pragma: allowlist secret
-    commands:
-      - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
-      - TWINE_PASSWORD=$PYPI_TOKEN twine upload dist/*

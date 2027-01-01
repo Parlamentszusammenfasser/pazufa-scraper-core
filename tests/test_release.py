@@ -22,6 +22,7 @@ _spec.loader.exec_module(_module)
 next_version = _module.next_version
 bump_changelog = _module.bump_changelog
 version_key = _module.version_key
+trial_version = _module.trial_version
 
 
 @pytest.mark.parametrize(
@@ -76,6 +77,7 @@ def release_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A git repo with a locked project without dependencies, so uv stays offline."""
     if shutil.which("uv") is None or shutil.which("git") is None:
         pytest.skip("needs uv and git")
+    monkeypatch.delenv("RELEASE_TARGET", raising=False)
     monkeypatch.setenv("UV_OFFLINE", "1")
     monkeypatch.setenv("UV_PYTHON", sys.executable)
     (tmp_path / "pyproject.toml").write_text(
@@ -132,6 +134,54 @@ def test_main_refusal_changes_nothing(
     monkeypatch.setenv("RELEASE_VERSION", "0.3.4")
 
     with pytest.raises(SystemExit, match="not above"):
+        _module.main()
+
+    assert _run(release_repo, "git", "status", "--porcelain") == ""
+    assert _run(release_repo, "git", "tag") == ""
+
+
+@pytest.mark.parametrize(
+    ("current", "expected"),
+    [("0.3.5", "0.3.6.dev12"), ("0.4.0rc1", "0.4.0.dev12")],
+)
+def test_trial_version(current: str, expected: str) -> None:
+    assert trial_version(current, "", "12") == expected
+
+
+@pytest.mark.parametrize(("requested", "number"), [("0.4.0", "12"), ("", "")])
+def test_trial_version_refuses(requested: str, number: str) -> None:
+    with pytest.raises(ValueError):
+        trial_version("0.3.5", requested, number)
+
+
+def test_main_trial_run_only_sets_the_version(
+    release_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    head = _run(release_repo, "git", "rev-parse", "HEAD")
+    monkeypatch.delenv("RELEASE_VERSION", raising=False)
+    monkeypatch.setenv("RELEASE_TARGET", "testpypi")
+    monkeypatch.setenv("CI_PIPELINE_NUMBER", "12")
+
+    _module.main()
+
+    pyproject = tomllib.loads((release_repo / "pyproject.toml").read_text("utf-8"))
+    assert pyproject["project"]["version"] == "0.3.6.dev12"
+    _run(release_repo, "uv", "lock", "--check")  # raises if uv.lock is outdated
+    assert _run(release_repo, "git", "status", "--porcelain").splitlines() == [
+        " M pyproject.toml",
+        " M uv.lock",
+    ]
+    assert _run(release_repo, "git", "rev-parse", "HEAD") == head
+    assert _run(release_repo, "git", "tag") == ""
+
+
+def test_main_refuses_an_unknown_target(
+    release_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELEASE_VERSION", "0.4.0")
+    monkeypatch.setenv("RELEASE_TARGET", "testpipy")
+
+    with pytest.raises(SystemExit, match="testpipy"):
         _module.main()
 
     assert _run(release_repo, "git", "status", "--porcelain") == ""

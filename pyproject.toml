@@ -2,7 +2,7 @@
 name = "pazufa_corelib"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
-version = "0.3.7"
+version = "0.4.0"
 description = "Core library for collecting parliamentary data"
 authors = [{ name = "PaZuFa team" }]
 maintainers = [{ name = "PaZuFa team", email = "pub@pazufa.de" }]
