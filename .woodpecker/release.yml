@@ -190,3 +190,42 @@ steps:
     commands:
       - python -m pip install --quiet --require-hashes -r tools/ci-requirements.txt
       - TWINE_PASSWORD=$PYPI_TOKEN twine upload dist/*
+
+  # Release entry on Codeberg with the version's CHANGELOG.md section. If only this
+  # step fails, don't restart the pipeline (check-not-published would stop it): run
+  # the script by hand. codeberg_release_token: see "Releasing" in CONTRIBUTING.md.
+  - name: codeberg-release
+    image: *python_image
+    depends_on: [publish-pypi]
+    when:
+      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+$"'
+    environment:
+      CODEBERG_TOKEN:
+        from_secret: codeberg_release_token  # pragma: allowlist secret
+    commands:
+      - python tools/codeberg_release.py "${CI_COMMIT_TAG}"
+
+  # Tells the users about the release. Own webhook, as notify.yml posts the CI failures
+  # elsewhere. If only this step fails, the release is complete: post it by hand.
+  - name: announce-release
+    image: *python_image
+    depends_on: [codeberg-release]
+    when:
+      - evaluate: 'CI_COMMIT_TAG matches "^v[0-9]+[.][0-9]+[.][0-9]+$"'
+    environment:
+      MATTERMOST_WEBHOOK:
+        from_secret: mattermost_release_webhook  # pragma: allowlist secret
+    commands:
+      - |
+        python -c "
+        import json, os, urllib.request
+        env = os.environ
+        tag = env['CI_COMMIT_TAG']
+        url = f'https://codeberg.org/PaZuFa/pazufa-scraper-core/releases/tag/{tag}'
+        text = f':tada: **pazufa-corelib {tag[1:]}** ist erschienen: [Änderungen auf Codeberg]({url})'
+        urllib.request.urlopen(urllib.request.Request(
+            env['MATTERMOST_WEBHOOK'],
+            json.dumps({'text': text}).encode(),
+            {'Content-Type': 'application/json'},
+        ), timeout=30)
+        "

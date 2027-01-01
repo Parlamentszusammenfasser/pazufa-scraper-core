@@ -199,6 +199,8 @@ and tags, and `push-release` pushes to `main` (see [Releasing](CONTRIBUTING.md#r
 | `check-dist`       | `twine check` — validates metadata                      |
 | `publish-testpypi` | Uploads to TestPyPI (tags matching `vX.Y.ZrcN`)         |
 | `publish-pypi`     | Uploads to PyPI (clean `vX.Y.Z` tags, maintainers only) |
+| `codeberg-release` | Creates the Codeberg release from CHANGELOG.md (`vX.Y.Z`) |
+| `announce-release` | Posts a link to the Codeberg release in Mattermost (`vX.Y.Z`) |
 
 All steps except those in `test.yml` (one image per version) and `check-on-main` (git image) use the Python 3.12 image;
 all images are pinned by digest at the top of each file. uv and twine are installed from `tools/ci-requirements.txt` with

@@ -116,6 +116,9 @@ Merging to `main` publishes nothing. A maintainer cuts a release by hand:
    `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The `push-release` step pushes both to `main`.
 4. The tag pipeline checks that the tag matches `pyproject.toml`, the tagged commit is on `main` and the version is not
    published yet, then uploads `vX.Y.ZrcN` to TestPyPI and `vX.Y.Z` to PyPI.
+5. For `vX.Y.Z`, [tools/codeberg_release.py](tools/codeberg_release.py) then creates the release on Codeberg, with the
+   version's section of CHANGELOG.md as its text.
+6. Last, `announce-release` posts a link to that Codeberg release in Mattermost.
 
 Without `RELEASE_VERSION` the version follows the commits since the last tag. Before 1.0: breaking change → minor,
 anything else → patch. From 1.0: breaking → major, `feat` → minor, anything else → patch. An rc version is finalised
@@ -128,6 +131,9 @@ If either pipeline fails, `notify.yml` posts a link in Mattermost. Start all wor
 If the tag pipeline fails after the push, `main` already carries the version and its tag. A transient failure (upload
 error, token setting): restart the tag pipeline in Woodpecker. Anything that needs a fix on `main`: merge the fix and
 run the release again; it picks the next version, and the unpublished tag can be deleted.
+If only `codeberg-release` failed, the package is already on PyPI and a restart would stop at `check-not-published`.
+Run `CODEBERG_TOKEN=… python tools/codeberg_release.py vX.Y.Z` instead, or create the release on Codeberg by hand.
+`announce-release` is skipped then, so also post the link in Mattermost yourself.
 
 One-time setup by a repo admin:
 
@@ -137,6 +143,12 @@ One-time setup by a repo admin:
 4. Woodpecker → Settings → Secrets: `release_ssh_key` = the content of `release_key`, limited to the `manual` event. <!-- pragma: allowlist secret -->
    `pypi_token` and `testpypi_token` stay limited to the `tag` event.
 5. Delete both key files.
+6. Codeberg → create an access token for this repo only, with the scope `repository` (read and write), from an account
+   with write access. Woodpecker → Settings → Secrets: `codeberg_release_token` = that token, limited to the `tag` event. <!-- pragma: allowlist secret -->
+7. Mattermost → create an incoming webhook for the channel that gets the release messages; its name and picture are
+   those of the bot. Woodpecker → Settings → Secrets: `mattermost_release_webhook` = its URL, limited to the `tag` event. <!-- pragma: allowlist secret -->
+
+Without the secrets from steps 6 and 7, the tag pipeline stops with a config error and publishes nothing.
 
 Leave `v*` tags unprotected: Forgejo checks a deploy key's tag push against the org, which no tag allowlist can name,
 so the release push would be rejected.
@@ -144,7 +156,8 @@ so the release push would be rejected.
 Known risk: Woodpecker reads the pipeline config from the commit it runs on and gives a manual run its secrets on any
 branch. Anyone with push access can therefore read `release_ssh_key` from a branch with an edited pipeline config
 and push to `main` without review; the `main` check in the config does not prevent this. Without tag protection they
-can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token`. The deploy key only grants this repo. Give push
+can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token` and `codeberg_release_token`. The deploy key and
+the Codeberg token only grant this repo. Give push
 access only to maintainers, and replace the key and the tokens when one leaves.
 
 
