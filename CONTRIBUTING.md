@@ -110,20 +110,24 @@ Merging to `main` publishes nothing. A maintainer cuts a release by hand:
 
 1. Check that `## [Unreleased]` in CHANGELOG.md is complete.
 2. In Woodpecker, run the pipeline manually on `main`, optionally with the variable `RELEASE_VERSION`
-   (`0.4.0`, or `0.4.0rc1` for a TestPyPI pre-release).
+   (`0.4.0`, or `0.4.0rc1` for a pre-release that scrapers can try out).
 3. After all checks pass, the `prepare-release` step runs [tools/release.py](tools/release.py): it sets the version in
    `pyproject.toml` and `uv.lock` (`uv version`), turns `[Unreleased]` into `[X.Y.Z] - DD.MM.YYYY` (final releases only), commits
    `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The `push-release` step pushes both to `main`.
 4. The tag pipeline checks that the tag matches `pyproject.toml`, the tagged commit is on `main` and the version is not
-   published yet, then uploads `vX.Y.ZrcN` to TestPyPI and `vX.Y.Z` to PyPI.
+   published yet, then uploads to PyPI.
 5. For `vX.Y.Z`, [tools/codeberg_release.py](tools/codeberg_release.py) then creates the release on Codeberg, with the
    version's section of CHANGELOG.md as its text.
-6. Last, `announce-release` posts a link to that Codeberg release in Mattermost.
+6. Last, `announce-release` posts a link to that Codeberg release in Mattermost, also for `vX.Y.Z` only.
 
 Without `RELEASE_VERSION` the version follows the commits since the last tag. Before 1.0: breaking change → minor,
 anything else → patch. From 1.0: breaking → major, `feat` → minor, anything else → patch. An rc version is finalised
 (`0.4.0rc1` → `0.4.0`). The job refuses to run on any branch but `main`, with an empty `[Unreleased]` (final releases),
 for a `RELEASE_VERSION` not above the current version, or for a version that is already tagged. If `main` moved during the run, the push is rejected; run it again.
+
+To try out the pipeline without releasing anything, start it with `RELEASE_TARGET=testpypi` and without
+`RELEASE_VERSION`. It builds `X.Y.Z.devN` (`N` is the pipeline number) and uploads it to TestPyPI, without a commit, a
+tag, a Codeberg release or a message. This works on every branch, so also for a change to the pipeline itself.
 
 If either pipeline fails, `notify.yml` posts a link in Mattermost. Start all workflows for that: Woodpecker leaves
 `notify` out if you select only `release`.
@@ -141,7 +145,7 @@ One-time setup by a repo admin:
 2. Codeberg → Settings → Deploy keys: add `release_key.pub` with write access.
 3. Codeberg → Settings → Branches → protection of `main`: allow deploy keys with write access to push.
 4. Woodpecker → Settings → Secrets: `release_ssh_key` = the content of `release_key`, limited to the `manual` event. <!-- pragma: allowlist secret -->
-   `pypi_token` and `testpypi_token` stay limited to the `tag` event.
+   `pypi_token` stays limited to the `tag` event, `testpypi_token` to `manual`.
 5. Delete both key files.
 6. Codeberg → create an access token for this repo only, with the scope `repository` (read and write), from an account
    with write access. Woodpecker → Settings → Secrets: `codeberg_release_token` = that token, limited to the `tag` event. <!-- pragma: allowlist secret -->

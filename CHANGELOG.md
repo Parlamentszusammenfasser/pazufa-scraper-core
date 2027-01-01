@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Release candidates are published on PyPI,** e.g. to try out 1.0 early. They get no Codeberg release and no announcement. Nothing changes for scrapers: pip, uv and Poetry skip them unless you pin one, e.g. `pazufa_corelib==1.0.0rc1`.
+- **TestPyPI is only used for trial runs of the release pipeline** (`RELEASE_TARGET=testpypi`), without a commit or tag.
+
 ## [0.4.0] - 01.01.2027
 
 ### Changed
