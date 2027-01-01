@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.8] - 01.01.2027
+
 ### Added
 - **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).
 
