@@ -56,7 +56,7 @@ Run `make` with no target to list all available targets.
 
 ### Repo/Wiki Split
 
-Documentation for this repository is split between the repo itself and the project wiki. The repo contains documentation that is tightly coupled to the code and must remain correct for any given commit: README.md (project overview and orientation), CONTRIBUTING.md (this file), SETUP.md (installation and development environment) with SETUP_LLM.md and SETUP_NORMALIZATION.md for single modules, AGENTS.md (instructions for AI coding agents), and CHANGELOG.md (notable changes per release). Changes to these files should accompany the code changes they describe, in the same pull request. All other documentation (e.g., project roadmap, design rationale, glossaries) lives in the project wiki. When wiki content describes current code behavior, please include a note indicating which version or commit it was last verified against.
+Documentation for this repository is split between the repo itself and the project wiki. The repo contains documentation that is tightly coupled to the code and must remain correct for any given commit: README.md (project overview and orientation), CONTRIBUTING.md (this file), SETUP.md (installation and development environment) with SETUP_LLM.md and SETUP_NORMALIZATION.md for single modules, AGENTS.md (instructions for AI coding agents), and CHANGELOG.md (notable changes per release). Changes to these files should accompany the code changes they describe, in the same pull request. All other documentation (e.g., design rationale, glossaries) lives in the project wiki. When wiki content describes current code behavior, please include a note indicating which version or commit it was last verified against.
 
 ### Docstrings
 
@@ -94,7 +94,7 @@ uv run pytest tests/test_specific.py::test_function
 - **LLM prompts, structured output fields, parliamentary examples:** German where the domain requires it
 - German domain terms (Vorgang, Station, Sitzung, Landtag, Ausschuss, etc.) are fine everywhere
 - **Wiki:** German
-- A glossary for this project can be found in the [relevant Wiki page](https://wiki.pazufa.de/books/scraper-core/page/scraper-core-glossar).
+- A glossary for this project can be found in the [relevant Wiki page](https://wiki.pazufa.de/de/scraper-core/glossar).
 
 ## Trunk-Based Development
 
@@ -162,7 +162,7 @@ Functions marked experimental (they emit a `DeprecationWarning`) are exempt and 
 
 ## What to Work On
 
-For what to work on, please look at the issues in this repo. A longer term view can be found in the [Roadmap](https://wiki.pazufa.de/books/scraper-core/page/roadmap) for this project.
+For what to work on, please look at the issues in this repo. A longer term view can be found in the [roadmap](https://chat.pazufa.de/plugins/focalboard/team/ezxrtk8zpbn7bpng1wtrwm7bgy/shared/bu381tjbenbbrimbffxzifnnydo/vowgjhhs3djrh78wot8zfaqminr?r=kwb168rkz7ow15tupzsemn7i44a) for this project.
 
 ## OpenAPI
 

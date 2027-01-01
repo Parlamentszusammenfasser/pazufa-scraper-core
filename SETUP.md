@@ -21,7 +21,7 @@ Install from [PyPI](https://pypi.org/project/pazufa-corelib/) using uv, Poetry, 
 From 1.0 on, only a new major version contains breaking changes (see [Versioning](CONTRIBUTING.md#versioning)), so pin
 below the next major release. The examples below allow version `1.0` and above, but under `2.0`.
 
-If you are upgrading from 0.3, follow the [migration guide](https://wiki.pazufa.de/de/scraper-core/corelib/migration_1) (German).
+If you are upgrading from 0.3 or 0.4, follow the [migration guide](https://wiki.pazufa.de/de/scraper-core/corelib/migration_1) (German).
 
 **Poetry:**
 
@@ -199,7 +199,7 @@ Settings, by a repo admin:
 3. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
 
 If `audit` fails, follow
-the [vulnerability response guide](https://wiki.pazufa.de/de/scraper-core/cve-handeling) (German).
+the [vulnerability response guide](https://wiki.pazufa.de/de/scraper-core/organisation/cve-handeling) (German).
 
 **On manual run** (`release.yml`) — after all CI steps pass, `prepare-release` bumps the version, commits
 and tags, and `push-release` pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.

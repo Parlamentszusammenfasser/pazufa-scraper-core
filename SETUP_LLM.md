@@ -18,7 +18,7 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 Alternatively, the key can be passed directly to the `LLMConnector`:
 
 ```python
-from pazufa_corelib import LLMConnector
+from pazufa_corelib.llm import LLMConnector
 
 connector = LLMConnector(model="openai/gpt-4o-mini", api_key="sk-...")
 ```
@@ -40,9 +40,3 @@ connector.completion_tokens  # output tokens so far, incl. reasoning
 connector.reasoning_tokens   # part of completion_tokens, not extra
 connector.cost_usd           # USD so far, or None if no cost was reported
 ```
-
-## Further documentation
-
-Detailed information on models, prompts, taxonomy, and section extraction is
-available on the wiki:
-<https://wiki.pazufa.de/books/scraper-core/page/llm>.
