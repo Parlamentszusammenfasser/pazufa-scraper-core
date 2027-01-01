@@ -21,7 +21,7 @@ Install from [PyPI](https://pypi.org/project/pazufa-corelib/) using uv, Poetry, 
 From 1.0 on, only a new major version contains breaking changes (see [Versioning](CONTRIBUTING.md#versioning)), so pin
 below the next major release. The examples below allow version `1.0` and above, but under `2.0`.
 
-If you are upgrading from 0.3, follow the [migration guide](https://wiki.pazufa.de/de/scraper-core/corelib/migration_1) (German).
+If you are upgrading from 0.3 or 0.4, follow the [migration guide](https://wiki.pazufa.de/de/scraper-core/corelib/migration_1) (German).
 
 **Poetry:**
 
@@ -39,6 +39,15 @@ uv add "pazufa_corelib~=1.0"
 
 ```bash
 pip install "pazufa_corelib~=1.0"
+```
+
+### Release candidates
+
+Before larger changes, a release candidate such as `1.0.0rc1` may be on PyPI. pip, uv and Poetry only install it if you
+ask for it, so pin it exactly to try it out:
+
+```bash
+uv add "pazufa_corelib==1.0.0rc1"
 ```
 
 ### Development
@@ -226,11 +235,11 @@ It also starts [Renovate](https://docs.renovatebot.com/) (`renovate.yml`), which
 releases at least 7 days old; the rules are in `renovate.json5`. Security fixes that can't wait: exempt the
 package in `[tool.uv]` in `pyproject.toml`, then `make update-deps`.
 
-If a check fails there or on `main`, `notify.yml` posts a link to the run in Mattermost. One-time setup in Woodpecker →
+If a check fails there or on `main`, or a release fails, `notify.yml` posts a link to the run in Mattermost. One-time setup in Woodpecker →
 Settings, by a repo admin:
 
-1. Secrets: `mattermost_webhook` = the URL of an incoming webhook, for the events `push` and `cron` only. <!-- pragma: allowlist secret -->
-   Without it, runs on `main` and the weekly run stop with a config error.
+1. Secrets: `mattermost_webhook` = the URL of an incoming webhook, for the events `push`, `cron`, `manual` and `tag` only. <!-- pragma: allowlist secret -->
+   Without it, runs on `main`, the weekly run and releases stop with a config error.
 2. Secrets: `renovate_token` = access token of the bot account, for the event `cron` only. <!-- pragma: allowlist secret -->
    The account needs a full name, an email address and write access to this repo; the token needs the scopes
    `repository` and `issue` (read and write), `user` and `organization` (read). Without it, the weekly run stops with a
@@ -238,22 +247,26 @@ Settings, by a repo admin:
 3. Crons: name `weekly`, branch `main`, schedule `0 6 * * 1`.
 
 If `audit` fails, follow
-the [vulnerability response guide](https://wiki.pazufa.de/de/scraper-core/cve-handeling) (German).
+the [vulnerability response guide](https://wiki.pazufa.de/de/scraper-core/organisation/cve-handeling) (German).
 
 **On manual run** (`release.yml`) — after all CI steps pass, `prepare-release` bumps the version, commits
 and tags, and `push-release` pushes to `main` (see [Releasing](CONTRIBUTING.md#releasing)). Runs on other branches fail.
+
+**On manual run with `RELEASE_TARGET=testpypi`** (`release.yml`, any branch) — a trial run: `prepare-release` only sets
+a `.dev` version, then `build`, `check-dist` and `publish-testpypi` upload it to TestPyPI.
 
 **On tag push** (`release.yml`) — publish steps run after all CI steps pass:
 
 | Step               | What it does                                            |
 |--------------------|---------------------------------------------------------|
 | `check-version`    | Tag matches the version in `pyproject.toml`             |
-| `check-on-main`    | Final `vX.Y.Z` tags must point at a commit on `main`    |
-| `check-not-published` | The version is not on (Test)PyPI yet                 |
+| `check-on-main`    | The tag must point at a commit on `main`, also for rcs  |
+| `check-not-published` | The version is not on PyPI yet                       |
 | `build`            | `uv build --offline` — produces wheel and sdist         |
 | `check-dist`       | `twine check` — validates metadata                      |
-| `publish-testpypi` | Uploads to TestPyPI (tags matching `vX.Y.ZrcN`)         |
-| `publish-pypi`     | Uploads to PyPI (clean `vX.Y.Z` tags, maintainers only) |
+| `publish-pypi`     | Uploads to PyPI (`vX.Y.Z` and `vX.Y.ZrcN`)              |
+| `codeberg-release` | Creates the Codeberg release from CHANGELOG.md (`vX.Y.Z`) |
+| `announce-release` | Posts a link to the Codeberg release in Mattermost (`vX.Y.Z`) |
 
 All steps except those in `test.yml` (one image per version) and `check-on-main` (git image) use the Python 3.12 image;
 all images are pinned by digest at the top of each file. uv and twine are installed from `tools/ci-requirements.txt` with

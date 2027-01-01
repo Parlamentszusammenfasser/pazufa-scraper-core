@@ -14,7 +14,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`api_convert.from_client_model(obj)`** converts a Vorgang or Sitzung of the generated `api_client`, also from the list endpoints, to `api_model`. The deprecated `schlagworte` of Stationen are added to those of the Vorgang. **`working_from_client_model(obj)`** does the same but returns a `WorkingVorgang` or `WorkingSitzung`, for changing data from the backend.
 - **`validate_sitzungstag_for_upload(parlament, datum, sitzungen, now=None)`** checks all Sitzungen of one day before a calendar `PUT`. The backend answers 201 even if it ignores the day or a Sitzung, so this rejects what it would ignore: an empty list, days before yesterday (`PastSitzungstagError`), and Sitzungen without `termin`, of another day (UTC) or of another parliament.
 - **`pazufa_corelib.uploader`** uploads to the backend. `Uploader` is async and used with `async with` or `open()` and `close()`. `upload_vorgang(vorgang)` and `upload_sitzungstag(parlament, datum, sitzungen)` accept `api_model`, working and API client objects. They convert and check them, compress the JSON (zstd from Python 3.14 on, gzip before) and retry temporary failures. During an outage, uploads wait up to `max_outage_seconds` for the backend; after a 429, all uploads pause together. `validation_stats` and `upload_stats` count the results. `classify_response(status_code, body)` turns a backend response into an `UploadOutcome`, including the permanent errors the backend reports as 500. `UploadResult` holds what a scraper records per upload, with the time spent on requests (`request_seconds`) apart from the total with waiting (`duration_seconds`); `UploadError`, `UploadAuthError` and `UploadConflictError` carry it for failed ones. `ValidationOutcome` names the possible results of the checks before an upload. `BackendUnavailableError` reports that the backend can't take uploads at all; its `BackendStatus` tells whether it is unavailable or rejects the API key. For monitoring, `backend_status` and `api_key_expires_at` are current values, and the retry logs name the object in `extra`; SETUP.md "Observability" shows how to record uploads with OpenTelemetry.
-- **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).
 
 ### Changed
 - **BREAKING: three root models are now type aliases, and two have new names.** `HashWrapper` is `DokumentHashes`, `ZusammenfassungWrapper` is `Zusammenfassung`, `DokumentOrApiId` keeps its name. The same goes for their `Working…` counterparts in `api_model_working`. The JSON the models read and write stays the same. To migrate:
@@ -33,6 +32,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Whitespace around a bare `Dokument.hash` digest is stripped**, as in every other string field. It used to be rejected.
 - **BREAKING: `s_get`, `kal_get` and `kal_date_get` return a list**, e.g. `list[SGetResponse200Item]` instead of `SGetResponse200`. The items have the fields of the client's `Sitzung` but are not instances of it, so `isinstance(x, Sitzung)` is `False`. To get an `api_model.Sitzung`, use `Sitzung.model_validate(item.to_dict())`.
 - **The same three endpoints no longer know status 416.** With `raise_on_unexpected_status=True` it now raises `UnexpectedStatus`; otherwise the result is still `None`.
+- **Release candidates are published on PyPI,** e.g. to try out 1.0 early. They get no Codeberg release and no announcement. Nothing changes for scrapers: pip, uv and Poetry skip them unless you pin one, e.g. `pazufa_corelib==1.0.0rc1`.
+- **TestPyPI is only used for trial runs of the release pipeline** (`RELEASE_TARGET=testpypi`), without a commit or tag.
+
+### Removed
+- **BREAKING: `api_model.Station.schlagworte`.** Use `Vorgang.schlagworte`. Careful: like any unknown field, `schlagworte` in the data of a Station is ignored without an error, so move the values before you upgrade.
+- **BREAKING: `Vorgangstyp.bw_einsatz`.** Use `bu_antrag_bweinsatz`. The backend no longer accepts the old value and has migrated its data. `validate_for_upload` no longer checks for it, because the model already rejects it.
+- **BREAKING: the old names `Scope`, `TouchedByItem` and `Lobbyregeintrag`,** deprecated since 0.2.0. Use `ApiKeyScope`, `TouchedByEntry` and `Lobbyregistereintrag`.
+- **BREAKING: `order`, `page` and `per_page` of `vorgang_bulk_delete`.** They never limited the deletion, but bypassed the protection against empty filters. Passing them now raises a `TypeError`.
+
+### Fixed
+- **`s_get`, `kal_get` and `kal_date_get` parse non-empty responses again.** They raised `ValueError` since spec 0.2.5 ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
+
+## [0.4.0] - 01.01.2027
+
+### Changed
+- **Release candidates must be on `main` too,** and a failed release is reported in Mattermost.
+- **Each release gets an entry on Codeberg,** with its section of this changelog, and is announced in Mattermost.
+
+## [0.3.8] - 01.01.2027
+
+### Added
+- **`LLMContextLengthError`** when a document is too long for the model, with the provider's message. A subclass of `LLMProviderError`, so existing `except` clauses still catch it (#174).
+
+### Changed
 - **`make check`** checking is now more robust in that all checks are run even if one of them fails. Also instead of the raw output of the checks a summary is provided in the end.
 - **The connector logs the original provider error as a warning,** no longer only at debug level (#171).
 - **`max_retries` is the total number of retries for OpenAI models too.** The OpenAI client used to retry twice more on its own for each attempt.
@@ -44,14 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The release job also updates the version in `uv.lock`,** and only its push step gets the deploy key.
 - **Type checking uses ty instead of mypy.** Nothing changes for scrapers: the package still ships its type hints for any type checker. `make typecheck` now also checks `tests/` and `tools/`, as CI does. Suppress a finding with `# ty: ignore[rule-name]`; ruff reports missing type annotations.
 
-### Removed
-- **BREAKING: `api_model.Station.schlagworte`.** Use `Vorgang.schlagworte`. Careful: like any unknown field, `schlagworte` in the data of a Station is ignored without an error, so move the values before you upgrade.
-- **BREAKING: `Vorgangstyp.bw_einsatz`.** Use `bu_antrag_bweinsatz`. The backend no longer accepts the old value and has migrated its data. `validate_for_upload` no longer checks for it, because the model already rejects it.
-- **BREAKING: the old names `Scope`, `TouchedByItem` and `Lobbyregeintrag`,** deprecated since 0.2.0. Use `ApiKeyScope`, `TouchedByEntry` and `Lobbyregistereintrag`.
-- **BREAKING: `order`, `page` and `per_page` of `vorgang_bulk_delete`.** They never limited the deletion, but bypassed the protection against empty filters. Passing them now raises a `TypeError`.
-
 ### Fixed
-- **`s_get`, `kal_get` and `kal_date_get` parse non-empty responses again.** They raised `ValueError` since spec 0.2.5 ([pazufa-backend#299](https://codeberg.org/PaZuFa/pazufa-backend/issues/299)).
 - **An exhausted API balance raises `LLMQuotaExceededError`** with the provider's message and is no longer retried. It used to be reported as `LLMRateLimitError` (#158, #172), or for OpenRouter's 402 as a generic `LLMProviderError`.
 - **`{{`, `{%` and `{#` in a document reach the model unchanged.** With a `validation_context`, e.g. in `extract_relevant_section`, they failed with "provider request failed" or changed the prompt (#171).
 

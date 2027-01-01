@@ -56,7 +56,7 @@ Run `make` with no target to list all available targets.
 
 ### Repo/Wiki Split
 
-Documentation for this repository is split between the repo itself and the project wiki. The repo contains documentation that is tightly coupled to the code and must remain correct for any given commit: README.md (project overview and orientation), CONTRIBUTING.md (this file), SETUP.md (installation and development environment) with SETUP_LLM.md and SETUP_NORMALIZATION.md for single modules, AGENTS.md (instructions for AI coding agents), and CHANGELOG.md (notable changes per release). Changes to these files should accompany the code changes they describe, in the same pull request. All other documentation (e.g., project roadmap, design rationale, glossaries) lives in the project wiki. When wiki content describes current code behavior, please include a note indicating which version or commit it was last verified against.
+Documentation for this repository is split between the repo itself and the project wiki. The repo contains documentation that is tightly coupled to the code and must remain correct for any given commit: README.md (project overview and orientation), CONTRIBUTING.md (this file), SETUP.md (installation and development environment) with SETUP_LLM.md and SETUP_NORMALIZATION.md for single modules, AGENTS.md (instructions for AI coding agents), and CHANGELOG.md (notable changes per release). Changes to these files should accompany the code changes they describe, in the same pull request. All other documentation (e.g., design rationale, glossaries) lives in the project wiki. When wiki content describes current code behavior, please include a note indicating which version or commit it was last verified against.
 
 ### Docstrings
 
@@ -94,7 +94,7 @@ uv run pytest tests/test_specific.py::test_function
 - **LLM prompts, structured output fields, parliamentary examples:** German where the domain requires it
 - German domain terms (Vorgang, Station, Sitzung, Landtag, Ausschuss, etc.) are fine everywhere
 - **Wiki:** German
-- A glossary for this project can be found in the [relevant Wiki page](https://wiki.pazufa.de/books/scraper-core/page/scraper-core-glossar).
+- A glossary for this project can be found in the [relevant Wiki page](https://wiki.pazufa.de/de/scraper-core/glossar).
 
 ## Trunk-Based Development
 
@@ -115,21 +115,34 @@ Merging to `main` publishes nothing. A maintainer cuts a release by hand:
 
 1. Check that `## [Unreleased]` in CHANGELOG.md is complete.
 2. In Woodpecker, run the pipeline manually on `main`, optionally with the variable `RELEASE_VERSION`
-   (`1.1.0`, or `1.1.0rc1` for a TestPyPI pre-release).
+   (`1.1.0`, or `1.1.0rc1` for a pre-release that scrapers can try out).
 3. After all checks pass, the `prepare-release` step runs [tools/release.py](tools/release.py): it sets the version in
    `pyproject.toml` and `uv.lock` (`uv version`), turns `[Unreleased]` into `[X.Y.Z] - DD.MM.YYYY` (final releases only), commits
    `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The `push-release` step pushes both to `main`.
-4. The tag pipeline checks that the tag matches `pyproject.toml`, final tags are on `main` and the version is not
-   published yet, then uploads `vX.Y.ZrcN` to TestPyPI and `vX.Y.Z` to PyPI.
+4. The tag pipeline checks that the tag matches `pyproject.toml`, the tagged commit is on `main` and the version is not
+   published yet, then uploads to PyPI.
+5. For `vX.Y.Z`, [tools/codeberg_release.py](tools/codeberg_release.py) then creates the release on Codeberg, with the
+   version's section of CHANGELOG.md as its text.
+6. Last, `announce-release` posts a link to that Codeberg release in Mattermost, also for `vX.Y.Z` only.
 
 Without `RELEASE_VERSION` the version follows the commits since the last tag: breaking change → major, `feat` → minor,
 anything else → patch. An rc version is finalised (`1.1.0rc1` → `1.1.0`). Never bump the version in `pyproject.toml` by
 hand: the job only releases versions above the one it finds there. The job refuses to run on any branch but `main`, with an empty `[Unreleased]` (final releases),
 for a `RELEASE_VERSION` not above the current version, or for a version that is already tagged. If `main` moved during the run, the push is rejected; run it again.
 
+To try out the pipeline without releasing anything, start it with `RELEASE_TARGET=testpypi` and without
+`RELEASE_VERSION`. It builds `X.Y.Z.devN` (`N` is the pipeline number) and uploads it to TestPyPI, without a commit, a
+tag, a Codeberg release or a message. This works on every branch, so also for a change to the pipeline itself.
+
+If either pipeline fails, `notify.yml` posts a link in Mattermost. Start all workflows for that: Woodpecker leaves
+`notify` out if you select only `release`.
+
 If the tag pipeline fails after the push, `main` already carries the version and its tag. A transient failure (upload
 error, token setting): restart the tag pipeline in Woodpecker. Anything that needs a fix on `main`: merge the fix and
 run the release again; it picks the next version, and the unpublished tag can be deleted.
+If only `codeberg-release` failed, the package is already on PyPI and a restart would stop at `check-not-published`.
+Run `CODEBERG_TOKEN=… python tools/codeberg_release.py vX.Y.Z` instead, or create the release on Codeberg by hand.
+`announce-release` is skipped then, so also post the link in Mattermost yourself.
 
 One-time setup by a repo admin:
 
@@ -137,8 +150,14 @@ One-time setup by a repo admin:
 2. Codeberg → Settings → Deploy keys: add `release_key.pub` with write access.
 3. Codeberg → Settings → Branches → protection of `main`: allow deploy keys with write access to push.
 4. Woodpecker → Settings → Secrets: `release_ssh_key` = the content of `release_key`, limited to the `manual` event. <!-- pragma: allowlist secret -->
-   `pypi_token` and `testpypi_token` stay limited to the `tag` event.
+   `pypi_token` stays limited to the `tag` event, `testpypi_token` to `manual`.
 5. Delete both key files.
+6. Codeberg → create an access token for this repo only, with the scope `repository` (read and write), from an account
+   with write access. Woodpecker → Settings → Secrets: `codeberg_release_token` = that token, limited to the `tag` event. <!-- pragma: allowlist secret -->
+7. Mattermost → create an incoming webhook for the channel that gets the release messages; its name and picture are
+   those of the bot. Woodpecker → Settings → Secrets: `mattermost_release_webhook` = its URL, limited to the `tag` event. <!-- pragma: allowlist secret -->
+
+Without the secrets from steps 6 and 7, the tag pipeline stops with a config error and publishes nothing.
 
 Leave `v*` tags unprotected: Forgejo checks a deploy key's tag push against the org, which no tag allowlist can name,
 so the release push would be rejected.
@@ -146,7 +165,8 @@ so the release push would be rejected.
 Known risk: Woodpecker reads the pipeline config from the commit it runs on and gives a manual run its secrets on any
 branch. Anyone with push access can therefore read `release_ssh_key` from a branch with an edited pipeline config
 and push to `main` without review; the `main` check in the config does not prevent this. Without tag protection they
-can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token`. The deploy key only grants this repo. Give push
+can also push a `vX.Y.Z` tag from such a branch and reach `pypi_token` and `codeberg_release_token`. The deploy key and
+the Codeberg token only grant this repo. Give push
 access only to maintainers, and replace the key and the tokens when one leaves.
 
 ## Versioning
@@ -162,7 +182,7 @@ Functions marked experimental (they emit a `DeprecationWarning`) are exempt and 
 
 ## What to Work On
 
-For what to work on, please look at the issues in this repo. A longer term view can be found in the [Roadmap](https://wiki.pazufa.de/books/scraper-core/page/roadmap) for this project.
+For what to work on, please look at the issues in this repo. A longer term view can be found in the [roadmap](https://chat.pazufa.de/plugins/focalboard/team/ezxrtk8zpbn7bpng1wtrwm7bgy/shared/bu381tjbenbbrimbffxzifnnydo/vowgjhhs3djrh78wot8zfaqminr?r=kwb168rkz7ow15tupzsemn7i44a) for this project.
 
 ## OpenAPI
 
