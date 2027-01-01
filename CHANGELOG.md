@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 01.01.2027
+
 ### Changed
 - **Release candidates must be on `main` too,** and a failed release is reported in Mattermost.
 - **Each release gets an entry on Codeberg,** with its section of this changelog, and is announced in Mattermost.
